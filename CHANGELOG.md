@@ -58,7 +58,12 @@
   watcher that opens a terminal tailing the live build log
   at every graphical login until the build completes - then
   the provisioner removes it. A working build no longer
-  looks like a dead one.
+  looks like a dead one. Same fix, second half: the
+  provisioner now also writes a live layer checklist to the
+  Desktop status file when a run starts and after every
+  layer - the full report used to be written only at the end
+  of a run, which on a first build means hours of nothing to
+  look at.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

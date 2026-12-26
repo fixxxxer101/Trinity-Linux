@@ -62,6 +62,31 @@ run_layer() { # run_layer <name> <function>
     record "$name" "FAILED - will resume here next boot"
     warn "Layer $name did not verify - flow pauses at this step"
   fi
+  write_status_note
+}
+
+# Live status note: a compact layer checklist written to the
+# Desktop report file when the run starts and after EVERY
+# layer, so the build is VISIBLE while it works. The full
+# report at the end of this script overwrites the same file.
+# (The first live build wrote the report only at the end of
+# a run - for hours the Desktop showed nothing, and a working
+# build looked dead. Clint caught it, 2026-12-26.)
+write_status_note() {
+  [ -n "$USER_HOME" ] || return 0
+  mkdir -p "$USER_HOME/Desktop" 2>/dev/null || return 0
+  {
+    echo "TRINITY LINUX - build in progress  ($(date))"
+    echo
+    for l in tuning base models security sdr maker dev media ai control imagegen rf radio remote branding; do
+      if [ -f "$STATE/$l.done" ]; then echo "  [done]    $l"; else echo "  [pending] $l"; fi
+    done
+    echo
+    echo "The full report replaces this note when the run ends."
+    echo "Live log: /var/log/trinity-provision.log"
+  } > "$USER_HOME/Desktop/TRINITY-STATUS.txt" 2>/dev/null
+  chown "$USER_NAME":"$USER_NAME" "$USER_HOME/Desktop/TRINITY-STATUS.txt" 2>/dev/null
+  return 0
 }
 
 say "=================================================="
@@ -343,6 +368,8 @@ SBEOF
   chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/Soundboard"
   check audacity blender gimp ffmpeg obs-studio flatpak pipewire qpwgraph
 }
+
+write_status_note
 
 run_layer tuning   layer_tuning
 run_layer base     layer_base
