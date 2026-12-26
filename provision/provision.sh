@@ -384,6 +384,34 @@ layer_models() {
     mklv databases  30G /trinity/databases
     mklv knowledge  60G /trinity/knowledge
   fi
+  # Growth path: the internal disk is a starter. Any extra drive
+  # can be folded into the volume group later with ONE command -
+  # the pool extends into it and every /trinity partition gains
+  # the room. No path changes, no repartitioning.
+  cat > /usr/local/bin/trinity-add-drive <<'ADEOF'
+#!/bin/bash
+# Usage: sudo trinity-add-drive /dev/sdX
+# The named drive is WIPED and added to the trinity volume group;
+# the thin pool is extended into ~90% of the new free space (the
+# rest stays as reserve for the pool's own auto-extend).
+set -e
+DEV="${1:-}"
+if [ -z "$DEV" ] || [ ! -b "$DEV" ]; then
+  echo "Usage: sudo trinity-add-drive /dev/sdX  (the NEW drive - it gets WIPED)"
+  exit 1
+fi
+echo "About to WIPE $DEV and fold it into the Trinity storage pool."
+read -r -p "Type YES to continue: " OK
+[ "$OK" = "YES" ] || { echo "Aborted."; exit 1; }
+wipefs -a "$DEV"
+pvcreate -y "$DEV"
+vgextend trinity "$DEV"
+FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity | tr -d ' ')
+EXT=$(python3 -c "print(max(1, int(float('$FREE') * 0.9)))")
+lvextend -y -L "+${EXT}G" trinity/pool
+echo "Done - the pool grew by about ${EXT}G. See it with: sudo lvs"
+ADEOF
+  chmod +x /usr/local/bin/trinity-add-drive
   if [ -d /trinity/models ]; then MODELS=/trinity/models; else MODELS="$USER_HOME/models"; fi
   mkdir -p "$MODELS"/{checkpoints,loras,vae,controlnet,embeddings,upscale-models,clip,text-encoders,gguf}
   mkdir -p /trinity/memory/{open-webui,openclaw,agents} \
@@ -436,6 +464,10 @@ reservations - each volume only consumes real disk as it fills, all
 of them draw from one shared pool, and the pool auto-extends from
 the volume group's reserve. Watch real usage with: sudo lvs
 ~/models is a link to /trinity/models.
+Outgrow the internal disk? Plug in a drive and run:
+  sudo trinity-add-drive /dev/sdX
+It joins the pool and every partition gets the room - all paths
+stay exactly the same.
 MEOF
   echo "$MODELS" > /opt/trinity/models-dir.txt
   chown -R "$USER_NAME":"$USER_NAME" "$MODELS"

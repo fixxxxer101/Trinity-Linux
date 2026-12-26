@@ -35,6 +35,11 @@
   ext4 partitions cannot do that. Database data dirs are moved onto
   their volume and linked back; Open WebUI data binds to memory;
   ComfyUI custom nodes link to skills.
+- Storage growth path: trinity-add-drive - plug in any extra drive,
+  run one command, and it is wiped and folded into the LVM volume
+  group; the thin pool extends into it, so every /trinity partition
+  gains the room with no path changes. (The 256 GB internal disk is
+  a starter; models + music outgrow it by design.)
 - Music gets its own thin volume (Clint): /trinity/music, 100 GB
   virtual - ONE music source for every system. ~/Music symlinks to
   it, so every app's default library is the same folder, and the
