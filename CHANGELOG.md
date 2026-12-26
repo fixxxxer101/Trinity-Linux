@@ -22,6 +22,25 @@
   stages the checksum-verified PipeASIO manager + Debian driver from
   the project's GitHub releases; registration into the FL bottle is a
   one-time step after FL installs (steps written in the build report).
+- OpenClaw: rides the install stick as payload (its Docker tarball from
+  Clint's Drive - too large and too binary for this repo). The AI layer
+  now deploys it during the build when present: extract into ~/openclaw
+  and docker compose up; the outcome is written in the build report.
+- Partition layout (Clint's design, in the preseed recipe): the AI's
+  concerns get their own partitions - /trinity/models 75 GB,
+  /trinity/memory 10 GB, /trinity/skills 8 GB, /trinity/databases
+  20 GB, /trinity/knowledge 25 GB - beside a 60 GB root and home.
+  Database data dirs are moved onto their partition and linked back;
+  Open WebUI data binds to memory; ComfyUI custom nodes link to skills.
+- Shared models folder: ~/models links to /trinity/models and every
+  app reads from it (ComfyUI extra_model_paths, kohya by path, Ollama's
+  store symlinked in); the map ships as ~/models/MODELS.md.
+- Agent control layer: xdotool/ydotool, screenshots (trinity-see),
+  window control, clipboard, OCR + a vision model (qwen2.5-vl:7b) -
+  agents can drive ANY desktop software, local only, no listener.
+- Image generation layer: ComfyUI server (ready to use, SD 1.5
+  checkpoint staged into the shared folder) + kohya sd-scripts for
+  LoRA training; CPU mode on this laptop (no CUDA) - works, not fast.
 - AI core: Ollama from its GitHub release, Qwen models sized to installed
   RAM (7B coder tier at 8 GB, 14B tier at 16 GB), claude-code-router reroutes
   Claude-shaped traffic to the local models, Open WebUI chat front-end,

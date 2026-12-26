@@ -92,7 +92,7 @@ layer_tuning() {
 layer_base() {
   aptup
   aptins curl wget git unzip xz-utils build-essential dkms "linux-headers-$(uname -r)" \
-         python3 python3-pip pipx jq htop tmux vim nano file
+         python3 python3-pip pipx jq htop tmux vim nano file rsync
   check curl git gcc python3 pipx jq
 }
 
@@ -146,6 +146,26 @@ layer_dev() {
   aptins golang-go nodejs npm rustc cargo sqlite3 \
          postgresql mariadb-server redis-server nginx
   aptins docker.io docker-buildx docker-compose-v2 || aptins docker.io docker-compose
+  # Databases live on their own partition: move the data dirs onto
+  # /trinity/databases and link the stock paths back to them.
+  if [ -d /trinity/databases ]; then
+    systemctl stop postgresql mariadb redis-server 2>/dev/null
+    if [ -d /var/lib/postgresql ] && [ ! -L /var/lib/postgresql ]; then
+      rsync -a /var/lib/postgresql/ /trinity/databases/postgresql/ \
+        && mv /var/lib/postgresql /var/lib/postgresql.stock \
+        && ln -s /trinity/databases/postgresql /var/lib/postgresql
+    fi
+    if [ -d /var/lib/mysql ] && [ ! -L /var/lib/mysql ]; then
+      rsync -a /var/lib/mysql/ /trinity/databases/mariadb/ \
+        && mv /var/lib/mysql /var/lib/mysql.stock \
+        && ln -s /trinity/databases/mariadb /var/lib/mysql
+    fi
+    if [ -d /var/lib/redis ] && [ ! -L /var/lib/redis ]; then
+      rsync -a /var/lib/redis/ /trinity/databases/redis/ \
+        && mv /var/lib/redis /var/lib/redis.stock \
+        && ln -s /trinity/databases/redis /var/lib/redis
+    fi
+  fi
   systemctl enable --now postgresql 2>/dev/null
   systemctl enable --now nginx 2>/dev/null
   systemctl enable --now docker 2>/dev/null
@@ -222,6 +242,59 @@ run_layer maker    layer_maker
 run_layer dev      layer_dev
 run_layer media    layer_media
 
+# ---------- Layer: shared models folder (ONE folder for every app) ----------
+# Every AI/image app on the box reads from ~/models - no duplicate
+# multi-GB weights scattered per program. Apps point at it (ComfyUI
+# via extra_model_paths, kohya by path) or are linked into it
+# (Ollama's store is symlinked in). The map lives in MODELS.md.
+layer_models() {
+  # The /trinity partitions (laid down by the installer's recipe):
+  # models, memory, skills, databases, knowledge - each AI concern
+  # on its own partition, separated for easy access.
+  if [ -d /trinity/models ]; then MODELS=/trinity/models; else MODELS="$USER_HOME/models"; fi
+  mkdir -p "$MODELS"/{checkpoints,loras,vae,controlnet,embeddings,upscale-models,clip,text-encoders,gguf}
+  mkdir -p /trinity/memory/{open-webui,openclaw,agents} \
+           /trinity/skills/{openclaw,comfyui-nodes,scripts} \
+           /trinity/knowledge/{books,datasets,rag,training-data} \
+           /trinity/databases/{postgresql,mariadb,redis,chroma} 2>/dev/null
+  [ ! -e "$USER_HOME/models" ] && ln -s "$MODELS" "$USER_HOME/models" 2>/dev/null
+  chown -R "$USER_NAME":"$USER_NAME" /trinity/memory /trinity/skills /trinity/knowledge 2>/dev/null
+  cat > "$MODELS/MODELS.md" <<'MEOF'
+# Trinity shared models folder - the file table
+
+One folder: ~/models. Every app reads from here; nothing is duplicated.
+
+| What | Folder | Used by | How it links |
+|---|---|---|---|
+| SD checkpoints | checkpoints/ | ComfyUI, kohya | ComfyUI extra_model_paths; kohya --pretrained_model_name_or_path |
+| LoRAs | loras/ | ComfyUI; kohya trains INTO here | extra_model_paths; kohya --output_dir |
+| VAE | vae/ | ComfyUI | extra_model_paths |
+| ControlNet | controlnet/ | ComfyUI | extra_model_paths |
+| Embeddings | embeddings/ | ComfyUI | extra_model_paths |
+| Upscalers | upscale-models/ | ComfyUI | extra_model_paths |
+| CLIP / text encoders | clip/, text-encoders/ | ComfyUI | extra_model_paths |
+| LLM weights (Ollama store) | ollama (symlink) | Ollama, Open WebUI, the router | link -> /usr/share/ollama/.ollama/models |
+| Raw GGUF files | gguf/ | Ollama import, llama.cpp | by path / Modelfile FROM |
+
+## The /trinity partitions
+
+| Partition | Size | Holds |
+|---|---|---|
+| /trinity/models | 75 GB | this folder - all model weights |
+| /trinity/memory | 10 GB | agent memory: Open WebUI data, OpenClaw + agent memory stores |
+| /trinity/skills | 8 GB | skills: OpenClaw skills, ComfyUI custom nodes (linked in), scripts |
+| /trinity/databases | 20 GB | PostgreSQL / MariaDB / Redis data (linked from /var/lib), vector DBs |
+| /trinity/knowledge | 25 GB | knowledgebase: books, datasets, RAG corpora, LoRA training data |
+
+~/models is a link to /trinity/models. If models ever outgrows its
+partition, mount a bigger drive over /trinity/models - every app
+already points here, so nothing else has to change.
+MEOF
+  echo "$MODELS" > /opt/trinity/models-dir.txt
+  chown -R "$USER_NAME":"$USER_NAME" "$MODELS"
+  [ -d "$MODELS/checkpoints" ] && [ -f "$MODELS/MODELS.md" ]
+}
+
 # ---------- Layer: AI core (Ollama + Qwen + Claude reroute) ----------
 layer_ai() {
   MEMGB=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo)
@@ -231,9 +304,11 @@ layer_ai() {
     CODE_MODEL="qwen2.5-coder:7b";  CHAT_MODEL="qwen3:4b"
   fi
   EMBED_MODEL="nomic-embed-text"
-  say " RAM tier: ${MEMGB}GB -> coder=$CODE_MODEL chat=$CHAT_MODEL"
+  VL_MODEL="qwen2.5-vl:7b"
+  say " RAM tier: ${MEMGB}GB -> coder=$CODE_MODEL chat=$CHAT_MODEL vision=$VL_MODEL"
   echo "$CODE_MODEL" > /opt/trinity/code-model.txt
   echo "$CHAT_MODEL" > /opt/trinity/chat-model.txt
+  echo "$VL_MODEL" > /opt/trinity/vl-model.txt
   # Ollama from its official GitHub release tarball (no curl-pipe-sh).
   aptins zstd
   OLLAMA_TAG=$(curl -fsSL https://api.github.com/repos/ollama/ollama/releases/latest 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | head -1 | cut -d'"' -f4)
@@ -262,8 +337,12 @@ WantedBy=default.target
 OLEOF
   systemctl daemon-reload
   systemctl enable --now ollama 2>/dev/null
+  # Link Ollama's store into the shared models folder (one folder total)
+  mkdir -p "$USER_HOME/models"
+  ln -sfn /usr/share/ollama/.ollama/models "$USER_HOME/models/ollama" 2>/dev/null
+  chown -h "$USER_NAME":"$USER_NAME" "$USER_HOME/models/ollama" 2>/dev/null
   for i in $(seq 1 24); do curl -fs http://127.0.0.1:11434/api/version >/dev/null 2>&1 && break; sleep 5; done
-  for m in "$CODE_MODEL" "$CHAT_MODEL" "$EMBED_MODEL"; do
+  for m in "$CODE_MODEL" "$CHAT_MODEL" "$EMBED_MODEL" "$VL_MODEL"; do
     runuser -u ollama -- env HOME=/usr/share/ollama ollama pull "$m" || warn "model pull failed: $m"
   done
   # Router: Claude-shaped traffic in, Ollama/Qwen underneath.
@@ -316,19 +395,38 @@ export OLLAMA_HOST=127.0.0.1:11434
 PDEOF
   # Chat front-end (Open WebUI in Docker, talks to Ollama)
   if command -v docker >/dev/null 2>&1; then
-    docker volume create open-webui >/dev/null 2>&1
+    # Open WebUI's data (accounts, chats, its own db) lives on the
+    # memory partition when it exists.
+    if [ -d /trinity/memory ]; then
+      mkdir -p /trinity/memory/open-webui
+      WEBUI_VOL="-v /trinity/memory/open-webui:/app/backend/data"
+    else
+      docker volume create open-webui >/dev/null 2>&1
+      WEBUI_VOL="-v open-webui:/app/backend/data"
+    fi
     docker rm -f open-webui >/dev/null 2>&1
     docker run -d --name open-webui --restart unless-stopped -p 3000:8080 \
       --add-host=host.docker.internal:host-gateway \
       -e OLLAMA_BASE_URL=http://host.docker.internal:11434 \
-      -v open-webui:/app/backend/data ghcr.io/open-webui/open-webui:main \
+      $WEBUI_VOL ghcr.io/open-webui/open-webui:main \
       || warn "open-webui container failed"
   fi
-  # OpenClaw scaffold (+ payload if the tarball rode in with the install)
+  # OpenClaw: if its tarball rode in with the install payload, DEPLOY it
+  # (extract + docker compose up). Otherwise leave the scaffold + a note.
   mkdir -p "$USER_HOME/openclaw"
-  if ls /opt/trinity/payload/*.tar* >/dev/null 2>&1; then
-    cp /opt/trinity/payload/*.tar* "$USER_HOME/openclaw/" 2>/dev/null
-    OPENCLAW_NOTE="OpenClaw tarball found in payload and staged in ~/openclaw - extract and run its Docker setup."
+  OC_TAR=$(ls /opt/trinity/payload/*.tar* 2>/dev/null | head -1)
+  if [ -n "$OC_TAR" ]; then
+    tar -xf "$OC_TAR" -C "$USER_HOME/openclaw" 2>/dev/null || warn "OpenClaw extract failed"
+    OC_COMPOSE=$(find "$USER_HOME/openclaw" -maxdepth 2 \( -name 'docker-compose.yml' -o -name 'compose.yaml' -o -name 'docker-compose.yaml' \) 2>/dev/null | head -1)
+    if [ -n "$OC_COMPOSE" ]; then
+      if (cd "$(dirname "$OC_COMPOSE")" && docker compose up -d); then
+        OPENCLAW_NOTE="OpenClaw deployed from the payload tarball (docker compose up in $(dirname "$OC_COMPOSE"))."
+      else
+        OPENCLAW_NOTE="OpenClaw extracted to ~/openclaw but docker compose up failed - see the build log."
+      fi
+    else
+      OPENCLAW_NOTE="OpenClaw tarball extracted to ~/openclaw - no compose file near its top; start it per its own README."
+    fi
   else
     OPENCLAW_NOTE="No OpenClaw tarball was in the install payload. Drop it in ~/openclaw and run its Docker setup."
   fi
@@ -336,6 +434,111 @@ PDEOF
   echo "$OPENCLAW_NOTE" > /opt/trinity/openclaw-note.txt
   chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/openclaw" "$CCR_DIR" 2>/dev/null
   runuser -u ollama -- env HOME=/usr/share/ollama ollama list 2>/dev/null | grep -q qwen
+}
+
+# ---------- Layer: agent PC control (ANY software, local desktop) ----------
+# The agents can drive the whole desktop, not just cooperating apps:
+# mouse/keyboard injection, window control, screenshots for the vision
+# model, clipboard, and OCR. Local only - this layer opens no listener.
+layer_control() {
+  aptins xdotool ydotool scrot wmctrl xclip tesseract-ocr \
+         python3-pyatspi python3-xlib imagemagick
+  usermod -aG input "$USER_NAME" 2>/dev/null
+  systemctl enable --now ydotoold 2>/dev/null || true
+  cat > /usr/local/bin/trinity-see <<'SEOF'
+#!/bin/bash
+# Agent eyes: screenshot the desktop for the vision model (qwen2.5-vl).
+OUT="${1:-/tmp/trinity-screen.png}"
+DISPLAY=:0 scrot -o "$OUT" && echo "$OUT"
+SEOF
+  chmod +x /usr/local/bin/trinity-see
+  check xdotool ydotool scrot wmctrl tesseract
+}
+
+# ---------- Layer: image generation server (Stable Diffusion + LoRA) ----------
+# ComfyUI server (LoRA support built in) + kohya sd-scripts (the
+# standard LoRA trainer). HONEST HARDWARE NOTE: this laptop has Intel
+# integrated graphics, no CUDA - generation runs in CPU mode (works,
+# minutes per image) and training is installed but will be very slow.
+# The capability is in the box; a real GPU is what makes it fast.
+layer_imagegen() {
+  aptins python3-venv libgl1 libglib2.0-0
+  IMG_DIR="$USER_HOME/imagegen"
+  mkdir -p "$IMG_DIR"
+  if [ ! -d "$IMG_DIR/ComfyUI" ]; then
+    runuser -u "$USER_NAME" -- git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git "$IMG_DIR/ComfyUI" \
+      || warn "ComfyUI clone failed"
+  fi
+  if [ -d "$IMG_DIR/ComfyUI" ]; then
+    runuser -u "$USER_NAME" -- python3 -m venv "$IMG_DIR/ComfyUI/venv"
+    runuser -u "$USER_NAME" -- "$IMG_DIR/ComfyUI/venv/bin/pip" install --upgrade pip >/dev/null 2>&1
+    runuser -u "$USER_NAME" -- "$IMG_DIR/ComfyUI/venv/bin/pip" install torch torchvision \
+      --index-url https://download.pytorch.org/whl/cpu || warn "torch CPU install failed"
+    runuser -u "$USER_NAME" -- "$IMG_DIR/ComfyUI/venv/bin/pip" install -r "$IMG_DIR/ComfyUI/requirements.txt" \
+      || warn "ComfyUI requirements failed"
+    # Checkpoints live in the SHARED models folder; ComfyUI reads them
+    # from there via extra_model_paths (written below) - no duplicates.
+    mkdir -p "$USER_HOME/models/checkpoints"
+    CKPT="$USER_HOME/models/checkpoints/v1-5-pruned-emaonly.safetensors"
+    if [ ! -s "$CKPT" ]; then
+      runuser -u "$USER_NAME" -- curl -fSL --retry 2 --max-time 1800 -o "$CKPT" \
+        https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors \
+        || warn "SD 1.5 checkpoint download failed"
+    fi
+    # ComfyUI custom nodes live on the skills partition, linked in.
+    if [ -d /trinity/skills ] && [ -d "$IMG_DIR/ComfyUI/custom_nodes" ] && [ ! -L "$IMG_DIR/ComfyUI/custom_nodes" ]; then
+      mkdir -p /trinity/skills/comfyui-nodes
+      cp -rn "$IMG_DIR/ComfyUI/custom_nodes/." /trinity/skills/comfyui-nodes/ 2>/dev/null
+      mv "$IMG_DIR/ComfyUI/custom_nodes" "$IMG_DIR/ComfyUI/custom_nodes.stock"
+      ln -s /trinity/skills/comfyui-nodes "$IMG_DIR/ComfyUI/custom_nodes"
+      chown -R "$USER_NAME":"$USER_NAME" /trinity/skills 2>/dev/null
+    fi
+    cat > "$IMG_DIR/ComfyUI/extra_model_paths.yaml" <<YEOF
+trinity_shared:
+  base_path: $USER_HOME/models
+  checkpoints: checkpoints
+  loras: loras
+  vae: vae
+  controlnet: controlnet
+  embeddings: embeddings
+  upscale_models: upscale-models
+  clip: clip
+  text_encoders: text-encoders
+YEOF
+    chown "$USER_NAME":"$USER_NAME" "$IMG_DIR/ComfyUI/extra_model_paths.yaml" 2>/dev/null
+    cat > /etc/systemd/system/comfyui.service <<CEOF
+[Unit]
+Description=ComfyUI - Stable Diffusion server (CPU mode on this hardware)
+After=network-online.target
+
+[Service]
+Type=simple
+User=$USER_NAME
+WorkingDirectory=$IMG_DIR/ComfyUI
+ExecStart=$IMG_DIR/ComfyUI/venv/bin/python main.py --listen 127.0.0.1 --port 8188 --cpu
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+CEOF
+    systemctl daemon-reload
+    systemctl enable comfyui.service 2>/dev/null
+  fi
+  if [ ! -d "$IMG_DIR/sd-scripts" ]; then
+    runuser -u "$USER_NAME" -- git clone --depth 1 https://github.com/kohya-ss/sd-scripts.git "$IMG_DIR/sd-scripts" \
+      || warn "kohya sd-scripts clone failed"
+  fi
+  if [ -d "$IMG_DIR/sd-scripts" ]; then
+    runuser -u "$USER_NAME" -- python3 -m venv "$IMG_DIR/sd-scripts/venv"
+    runuser -u "$USER_NAME" -- "$IMG_DIR/sd-scripts/venv/bin/pip" install --upgrade pip >/dev/null 2>&1
+    runuser -u "$USER_NAME" -- "$IMG_DIR/sd-scripts/venv/bin/pip" install torch torchvision \
+      --index-url https://download.pytorch.org/whl/cpu || warn "kohya torch install failed"
+    runuser -u "$USER_NAME" -- "$IMG_DIR/sd-scripts/venv/bin/pip" install -r "$IMG_DIR/sd-scripts/requirements.txt" \
+      || warn "kohya requirements failed (some trainer deps are GPU-flavored)"
+  fi
+  chown -R "$USER_NAME":"$USER_NAME" "$IMG_DIR" 2>/dev/null
+  [ -d "$IMG_DIR/ComfyUI" ] && [ -d "$IMG_DIR/sd-scripts" ]
 }
 
 # ---------- Layer: RF bench tools (Flipper-function side) ----------
@@ -350,6 +553,8 @@ layer_rf() {
 }
 
 run_layer ai layer_ai
+run_layer control layer_control
+run_layer imagegen layer_imagegen
 run_layer rf layer_rf
 
 # ---------- Layer: remote (Tailscale + RustDesk + SSH) ----------
@@ -491,7 +696,7 @@ run_layer branding layer_branding
 # ============================================================
 #  FLOW CONTROL - is every step stamped?
 # ============================================================
-ALL_LAYERS="tuning base security sdr maker dev media ai rf remote branding"
+ALL_LAYERS="tuning base security sdr maker dev media ai control imagegen rf remote branding"
 MISSING=""
 for l in $ALL_LAYERS; do [ -f "$STATE/$l.done" ] || MISSING="$MISSING $l"; done
 
@@ -528,6 +733,12 @@ mkdir -p "$USER_HOME/Desktop"
     echo "  3. In FL: Options > Audio settings > Device = PipeASIO,"
     echo "     sample rate 48000, and turn OFF 'Mix in buffer switch'."
     echo "OpenClaw: $OPENCLAW_NOTE"
+    echo "Partitions: /trinity/models 75G - memory 10G - skills 8G - databases 20G"
+    echo "  - knowledge 25G. One models folder for every app (map: ~/models/MODELS.md)."
+    echo "Image gen: ComfyUI http://localhost:8188 (CPU mode - works, not fast);"
+    echo "  LoRA training via kohya in ~/imagegen/sd-scripts (very slow without CUDA)."
+    echo "Agent control: xdotool/ydotool + trinity-see + OCR - your agents can"
+    echo "  drive ANY desktop software. Local only; it opens no listener."
     echo "Updates: run  trinity-update  (Kali updates stay apt's job, as always)"
   else
     echo "BUILD IN PROGRESS - still to finish:$MISSING"
