@@ -38,7 +38,16 @@ say()  { echo "[trinity] $*"; }
 warn() { echo "[trinity] WARN: $*"; }
 record() { RESULT["$1"]="$2"; echo "$2" > "/opt/trinity/results/$1.txt"; }
 aptup() { apt-get update -y || warn "apt-get update returned $?"; }
-aptins() { apt-get install -y "$@" || warn "apt could not install: $*"; }
+aptins() { # install packages ONE AT A TIME: a single bad name
+  # (a stale mirror file, a headers package the rolling repo has
+  # already dropped) must not starve every other package in the
+  # call - the first live build lost whole layers to exactly
+  # that. Each layer's own check() judges what truly matters.
+  local p
+  for p in "$@"; do
+    apt-get install -y "$p" || warn "apt could not install: $p"
+  done
+}
 check() { # check binary... -> 0 if all present
   local missing=""
   for b in "$@"; do command -v "$b" >/dev/null 2>&1 || missing="$missing $b"; done
@@ -166,7 +175,7 @@ layer_tuning() {
 layer_base() {
   aptup
   aptins curl wget git unzip xz-utils build-essential dkms "linux-headers-$(uname -r)" \
-         python3 python3-pip pipx jq htop tmux vim nano file rsync lvm2
+         python3 python3-pip pipx jq htop tmux vim nano file rsync lvm2 thin-provisioning-tools
   check curl git gcc python3 pipx jq
 }
 
@@ -435,6 +444,10 @@ layer_models() {
   # resize themselves. The installer left ~134G of the VG free for
   # exactly this. (Plain ext4 partitions could NOT do this.)
   if ! lvs trinity/pool >/dev/null 2>&1; then
+    # Thin pools need the thin-provisioning tools (thin_check);
+    # without them lvcreate refuses the pool outright - and the
+    # first live build's pool silently never existed.
+    command -v thin_check >/dev/null 2>&1 || aptins thin-provisioning-tools
     # Pool takes 90% of whatever the VG has free - ~120G on the
     # 256G disk, ~750G on a 1T disk. Bigger drive, same recipe.
     FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity 2>/dev/null | tr -d ' ')
@@ -621,9 +634,20 @@ OLEOF
   ln -sfn /usr/share/ollama/.ollama/models "$USER_HOME/models/ollama" 2>/dev/null
   chown -h "$USER_NAME":"$USER_NAME" "$USER_HOME/models/ollama" 2>/dev/null
   for i in $(seq 1 24); do curl -fs http://127.0.0.1:11434/api/version >/dev/null 2>&1 && break; sleep 5; done
-  for m in "$CODE_MODEL" "$CHAT_MODEL" "$EMBED_MODEL" "$VL_MODEL"; do
-    runuser -u ollama -- env HOME=/usr/share/ollama ollama pull "$m" || warn "model pull failed: $m"
-  done
+  # Model downloads are the build's heaviest weight, and they
+  # are OPTIONAL weight: with TRINITY_DOWNLOAD_MODELS=later the
+  # stack installs now and the models wait - trinity-get-models
+  # fetches the exact same set on demand. (Clint's image-gen
+  # runs his own ComfyUI API workflow; the stock weights are
+  # his choice to pull, not the build's to force.)
+  if [ "${TRINITY_DOWNLOAD_MODELS:-now}" = "later" ]; then
+    say " Model downloads DEFERRED (TRINITY_DOWNLOAD_MODELS=later) - trinity-get-models fetches them on demand"
+    printf '%s\n' "$CODE_MODEL" "$CHAT_MODEL" "$EMBED_MODEL" "$VL_MODEL" > /opt/trinity/models-pending.txt
+  else
+    for m in "$CODE_MODEL" "$CHAT_MODEL" "$EMBED_MODEL" "$VL_MODEL"; do
+      runuser -u ollama -- env HOME=/usr/share/ollama ollama pull "$m" || warn "model pull failed: $m"
+    done
+  fi
   # Router: Claude-shaped traffic in, Ollama/Qwen underneath.
   npm install -g @musistudio/claude-code-router || warn "claude-code-router install failed"
   npm install -g @anthropic-ai/claude-code || warn "claude-code install failed"
@@ -712,7 +736,12 @@ PDEOF
   echo "$OPENCLAW_NOTE" > "$USER_HOME/openclaw/README.txt"
   echo "$OPENCLAW_NOTE" > /opt/trinity/openclaw-note.txt
   chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/openclaw" "$CCR_DIR" 2>/dev/null
-  runuser -u ollama -- env HOME=/usr/share/ollama ollama list 2>/dev/null | grep -q qwen
+  if [ -f /opt/trinity/models-pending.txt ]; then
+    # Deferred mode: the stack answering at all is the pass.
+    runuser -u ollama -- env HOME=/usr/share/ollama ollama list >/dev/null 2>&1
+  else
+    runuser -u ollama -- env HOME=/usr/share/ollama ollama list 2>/dev/null | grep -q qwen
+  fi
 }
 
 # ---------- Layer: agent PC control (ANY software, local desktop) ----------
@@ -759,7 +788,12 @@ layer_imagegen() {
     # from there via extra_model_paths (written below) - no duplicates.
     mkdir -p "$USER_HOME/models/checkpoints"
     CKPT="$USER_HOME/models/checkpoints/v1-5-pruned-emaonly.safetensors"
-    if [ ! -s "$CKPT" ]; then
+    if [ "${TRINITY_DOWNLOAD_MODELS:-now}" = "later" ]; then
+      # Deferred like the Ollama set: ComfyUI still installs;
+      # only the stock checkpoint waits for trinity-get-models.
+      echo "$CKPT" > /opt/trinity/checkpoint-pending.txt
+      say " SD checkpoint DEFERRED (TRINITY_DOWNLOAD_MODELS=later)"
+    elif [ ! -s "$CKPT" ]; then
       runuser -u "$USER_NAME" -- curl -fSL --retry 2 --max-time 1800 -o "$CKPT" \
         https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors \
         || warn "SD 1.5 checkpoint download failed"
@@ -849,9 +883,8 @@ run_layer ai layer_ai
 run_layer control layer_control
 run_layer imagegen layer_imagegen
 run_layer rf layer_rf
-run_layer radio layer_radio
 
-# ---------- Layer: remote (Tailscale + RustDesk + SSH) ----------
+# ---------- Layer: radio (Icecast station + AutoDJ) ----------
 layer_radio() {
   # Private radio station. The server is Icecast2: the open server
   # that does the SHOUTcast job and talks to every SHOUTcast/Icecast
@@ -1240,6 +1273,7 @@ VEOF
   [ -f /usr/share/trinity/splash.png ] && [ -f /etc/trinity-release ]
 }
 
+run_layer radio    layer_radio
 run_layer remote   layer_remote
 run_layer branding layer_branding
 

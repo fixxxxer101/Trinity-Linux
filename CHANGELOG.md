@@ -92,7 +92,22 @@
   usage, memory, network and log errors into a single
   TRINITY-DIAG.txt on the user's Desktop, fetched and run
   with one curl line. (Clint's ask: one file to hand over,
-  not a dozen terminal photos.)
+  not a dozen terminal photos.) The diag also gained a
+  layer-verdicts section.
+  First-build layer fixes, all read off the first box's own
+  diagnostic: the radio layer's run call sat BEFORE its
+  function definition, so it could never execute - the call
+  moved to the final run group. Package installs now go one
+  package at a time, so a single bad name can no longer
+  starve a whole layer's install list. The models layer now
+  makes sure thin-provisioning-tools exists before creating
+  the thin pool (without it the pool silently never was).
+  New option, Clint's design: TRINITY_DOWNLOAD_MODELS=later
+  (asked at stick-build time) - the build installs the full
+  AI stack but defers the heavy model downloads; the new
+  trinity-get-models command fetches the exact deferred set
+  on demand. His image-gen runs his own ComfyUI API
+  workflow, so the stock weights are optional weight.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

@@ -41,6 +41,9 @@ echo "===== NETWORK ====="
 ip -brief address
 ip route | head -n 3
 echo
+echo "===== LAYER VERDICTS (from the build log) ====="
+grep -E "Layer .*:|missing binaries|Flow pausing|Flow complete" /var/log/trinity-provision.log | tail -n 60
+echo
 echo "===== ERRORS IN BUILD LOG ====="
 grep -iE "timed out|timeout|failed|error" /var/log/trinity-provision.log | tail -n 30
 echo

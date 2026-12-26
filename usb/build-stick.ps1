@@ -74,6 +74,9 @@ $WifiSsid = Ask "Wi-Fi name (blank = Ethernet only)" ""
 $WifiPass = ""
 if ($WifiSsid) { $WifiPass = AskSecret "Wi-Fi password"; CheckChars "Wi-Fi password" $WifiPass }
 $TsKey    = Ask "Tailscale auth key (blank = join later from the desktop)" ""
+$DlAnswer = Ask "AI models: type LATER to skip their download during the build (fetch them any time after with one command)" ""
+$DownloadModels = "now"
+if ($DlAnswer -match 'later') { $DownloadModels = "later"; Write-Host "Models will be deferred - the build finishes light; run trinity-get-models on the box to fetch them." }
 
 # --- get the stock Kali ISO -----------------------------------------
 $idx = (Invoke-WebRequest -UseBasicParsing 'https://cdimage.kali.org/current/').Content
@@ -196,6 +199,7 @@ TRINITY_HOSTNAME="$Hostname"
 TRINITY_WIFI_SSID="$WifiSsid"
 TRINITY_WIFI_PASSWORD="$WifiPass"
 TRINITY_TAILSCALE_KEY="$TsKey"
+TRINITY_DOWNLOAD_MODELS="$DownloadModels"
 TRINITY_TIMEZONE="$Timezone"
 "@
 Write-Generated (Join-Path $triDir 'trinity.conf') ($utf8.GetBytes($conf))

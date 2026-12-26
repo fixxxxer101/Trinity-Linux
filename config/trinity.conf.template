@@ -23,5 +23,13 @@ TRINITY_WIFI_PASSWORD=""
 # later from the desktop instead - one click, same result.
 TRINITY_TAILSCALE_KEY=""
 
+# AI model downloads (the Ollama set + the SD checkpoint) are
+# the build's heaviest weight. "now" fetches them during the
+# build. "later" finishes the build without them - run
+# trinity-get-models on the box whenever you're ready, and it
+# pulls the exact same set. (Image-gen via your own ComfyUI
+# API workflow doesn't need the stock checkpoint at all.)
+TRINITY_DOWNLOAD_MODELS="now"
+
 # Timezone (already yours).
 TRINITY_TIMEZONE="America/New_York"

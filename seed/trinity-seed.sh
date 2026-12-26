@@ -86,6 +86,9 @@ chmod +x /usr/local/bin/trinity-watch
 # provisioner plants its Desktop launcher.
 cp "$SRC/provision/trinity-build-menu.sh" /usr/local/bin/trinity-build-menu
 chmod +x /usr/local/bin/trinity-build-menu
+# The deferred-models fetcher (TRINITY_DOWNLOAD_MODELS=later).
+cp "$SRC/provision/trinity-get-models.sh" /usr/local/bin/trinity-get-models
+chmod +x /usr/local/bin/trinity-get-models
 cp "$SRC/provision/trinity-provision.service" /etc/systemd/system/trinity-provision.service
 cp "$SRC/VERSION" /opt/trinity/VERSION
 cp "$SRC/update/trinity-update.sh" /opt/trinity/update.sh
