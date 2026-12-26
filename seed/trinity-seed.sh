@@ -58,6 +58,14 @@ done
 [ "$ok" = 1 ] || { note "Trinity build: WAITING FOR NETWORK. Connect Wi-Fi or Ethernet, then REBOOT - the build starts by itself on the next boot."; say "no network yet - will retry next boot"; exit 0; }
 
 export DEBIAN_FRONTEND=noninteractive
+# An offline install leaves the system with NO apt sources (the
+# provisioner guards the same gap for its own runs). The seed
+# needs git; give apt the standard Kali repo if it has none.
+if ! grep -rqs "kali-rolling" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+  say "no Kali apt source (offline install) - writing the standard one"
+  printf 'deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware\n' \
+    > /etc/apt/sources.list.d/kali.list
+fi
 apt-get update -y || say "apt update hiccup - continuing"
 apt-get install -y git || { say "git install failed - will retry next boot"; exit 0; }
 

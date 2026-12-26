@@ -64,6 +64,13 @@
   layer - the full report used to be written only at the end
   of a run, which on a first build means hours of nothing to
   look at.
+  Live-build finding: an offline install leaves the system
+  with NO apt sources at all (the installer never writes a
+  mirror), so every package layer would starve silently. The
+  seed and the provisioner now both check for a Kali source
+  and write the standard kali-rolling repo before using apt.
+  (On the first live box the fix is one manual command; the
+  builder resuming afterwards re-runs the starved layers.)
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

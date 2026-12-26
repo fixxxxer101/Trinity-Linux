@@ -108,6 +108,21 @@ if [ "$NET_OK" != 1 ]; then
 fi
 record network "PASS"
 
+# ---------- APT sources: an offline install leaves NONE ----------
+# The stick installs Kali with the network off, so the installer
+# never writes a software source - the installed system has NO
+# apt sources at all and every package install starves silently
+# (the first live build's seed log carried apt's own notice:
+# "you don't have any APT data sources configured"). Ensure the
+# standard Kali repo exists before anything in this build uses
+# apt. Idempotent, runs every run, harms nothing if present.
+if ! grep -rqs "kali-rolling" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+  say "No Kali apt source found (offline install) - writing the standard one"
+  printf 'deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware\n' \
+    > /etc/apt/sources.list.d/kali.list
+  apt-get update -y || warn "apt-get update after writing the Kali source returned $?"
+fi
+
 # ---------- Layer: tuning ----------
 layer_tuning() {
   mkdir -p /etc/systemd/logind.conf.d
