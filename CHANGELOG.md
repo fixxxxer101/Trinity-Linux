@@ -20,6 +20,13 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- The apt source the self-heal writes is now kali.download
+  (Kali's own CDN mirror), not the http.kali.org redirector:
+  the redirector kept landing the first box on a stale
+  community mirror (kali.mirror.rafal.ca) whose index has
+  NO candidate at all for mixxx, icecast2 or obs-studio -
+  the three packages that failed identically on every run
+  while everything mainstream installed fine.
 - The version gate is GONE (Clint's call, same evening): the
   updater no longer compares versions and walks away - every
   run downloads the current builder AND the helper tools

@@ -63,7 +63,7 @@ export DEBIAN_FRONTEND=noninteractive
 # needs git; give apt the standard Kali repo if it has none.
 if ! grep -rqs "kali-rolling" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
   say "no Kali apt source (offline install) - writing the standard one"
-  printf 'deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware\n' \
+  printf 'deb http://kali.download/kali kali-rolling main contrib non-free non-free-firmware\n' \
     > /etc/apt/sources.list.d/kali.list
 fi
 apt-get update -y || say "apt update hiccup - continuing"
