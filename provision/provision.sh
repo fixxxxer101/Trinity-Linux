@@ -231,7 +231,27 @@ layer_media() {
     curl -fsSL "$PA_DRV" | tar -xz -C /opt/trinity/apps/pipeasio 2>/dev/null \
       || warn "PipeASIO driver tarball failed"
   fi
-  check audacity blender gimp ffmpeg obs-studio flatpak pipewire
+  # Virtual audio cable (the VB-Cable equivalent, native PipeWire):
+  # a PERMANENT duplex device - any app plays INTO it, any other app
+  # records FROM it. Browser -> cable -> FL Studio, OBS, Audacity,
+  # anything. Routing is drag-and-drop in the qpwgraph patchbay.
+  aptins qpwgraph pavucontrol
+  mkdir -p /etc/pipewire/pipewire.conf.d
+  cat > /etc/pipewire/pipewire.conf.d/99-trinity-cable.conf <<'VCEOF'
+# Trinity Virtual Cable - permanent virtual audio cable (duplex).
+context.objects = [
+  { factory = adapter
+    args = {
+      factory.name = support.null-audio-sink
+      node.name = "trinity-cable"
+      node.description = "Trinity Virtual Cable"
+      media.class = Audio/Duplex
+      audio.position = [ FL FR ]
+    }
+  }
+]
+VCEOF
+  check audacity blender gimp ffmpeg obs-studio flatpak pipewire qpwgraph
 }
 
 run_layer tuning   layer_tuning
@@ -763,6 +783,9 @@ mkdir -p "$USER_HOME/Desktop"
     echo "     bridge, one hop, low latency."
     echo "  3. In FL: Options > Audio settings > Device = PipeASIO,"
     echo "     sample rate 48000, and turn OFF 'Mix in buffer switch'."
+    echo "Virtual cable: 'Trinity Virtual Cable' is a permanent device in"
+    echo "  every app - play the browser (or anything) INTO it, record FROM"
+    echo "  it in FL, Audacity or OBS. Patch connections in qpwgraph."
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Partitions (LVM thin - they grow as they fill): /trinity/models 150G,"
     echo "  memory 20G, skills 20G, databases 30G, knowledge 60G virtual."

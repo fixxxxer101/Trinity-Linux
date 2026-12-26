@@ -44,6 +44,10 @@
 - Image generation layer: ComfyUI server (ready to use, SD 1.5
   checkpoint staged into the shared folder) + kohya sd-scripts for
   LoRA training; CPU mode on this laptop (no CUDA) - works, not fast.
+- Virtual audio cable: a permanent PipeWire duplex device, "Trinity
+  Virtual Cable" - any app plays into it, any app records from it
+  (browser -> FL Studio included); qpwgraph patchbay + pavucontrol
+  installed for routing.
 - AI core: Ollama from its GitHub release, Qwen models sized to installed
   RAM (7B coder tier at 8 GB, 14B tier at 16 GB), claude-code-router reroutes
   Claude-shaped traffic to the local models, Open WebUI chat front-end,
