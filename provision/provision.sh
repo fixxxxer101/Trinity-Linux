@@ -167,6 +167,17 @@ layer_media() {
     || warn "flathub remote failed"
   flatpak install -y --noninteractive flathub com.usebottles.bottles \
     || warn "Bottles install failed - FL Studio path needs it"
+  # Stage the official FL Studio installer (Image-Line's redirect always
+  # points at the current build) so the only manual steps left are:
+  # open Bottles -> run this installer -> sign in to Image-Line.
+  mkdir -p "$USER_HOME/Downloads"
+  FL_EXE="$USER_HOME/Downloads/fl-studio-installer.exe"
+  if [ ! -s "$FL_EXE" ]; then
+    curl -fSL --retry 2 --max-time 1800 -o "$FL_EXE" \
+      https://support.image-line.com/redirect/flstudio_win_installer \
+      || warn "FL Studio installer download failed - get it from image-line.com"
+  fi
+  chown "$USER_NAME":"$USER_NAME" "$FL_EXE" 2>/dev/null
   check audacity blender gimp ffmpeg obs-studio flatpak
 }
 
@@ -474,9 +485,10 @@ mkdir -p "$USER_HOME/Desktop"
     echo "BUILD COMPLETE - every layer verified."
     echo "AI: Ollama on 127.0.0.1:11434 - router (Claude-shaped -> Qwen) on 127.0.0.1:3456"
     echo "Chat UI: http://localhost:3000 (Open WebUI, first visit = make your account)"
-    echo "FL Studio: no Linux version exists. Bottles (Wine) is installed -"
-    echo "  add a bottle with a current runner (Wine 11.21+), install your"
-    echo "  licensed FL Studio inside it, sign in to Image-Line to activate."
+    echo "FL Studio: no Linux version exists. Bottles (Wine) is installed and"
+    echo "  the official FL installer is staged in your Downloads - open"
+    echo "  Bottles, use a current runner (Wine 11.21+), run the installer"
+    echo "  inside the bottle, then sign in to Image-Line to activate."
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Updates: run  trinity-update  (Kali updates stay apt's job, as always)"
   else

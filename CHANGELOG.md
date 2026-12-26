@@ -14,7 +14,9 @@
 - FL Studio: no native Linux version exists, so the media layer installs
   Bottles (Wine) - current FL builds need Wine 11.21+, which Bottles'
   downloadable runners provide; Clint's license activates by signing in
-  to his Image-Line account inside FL.
+  to his Image-Line account inside FL. The provisioner also stages the
+  official FL installer in ~/Downloads during the build (via Image-Line's
+  own redirect, verified pointing at flstudio_win64_26.2.3.5893.exe).
 - AI core: Ollama from its GitHub release, Qwen models sized to installed
   RAM (7B coder tier at 8 GB, 14B tier at 16 GB), claude-code-router reroutes
   Claude-shaped traffic to the local models, Open WebUI chat front-end,
