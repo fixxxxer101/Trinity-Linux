@@ -9,6 +9,11 @@
   the target disk when it is actually RAW: Clear-Disk empties a disk
   but leaves it initialized, so the old sequence died with "The disk
   has already been initialized" on any previously-used card.
+  Second live run: files copied off an ISO image land read-only,
+  and the builder's direct write of the splash image was refused
+  ("Access denied") where Copy-Item -Force had succeeded. All
+  generated files (splash, preseed, config) now go through a
+  temp-file + Copy-Item -Force path that clears the attribute.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

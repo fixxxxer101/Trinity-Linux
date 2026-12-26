@@ -27,6 +27,17 @@ function CheckChars($Name, $Value) {
         throw "$Name contains a character the config files cannot carry (quote, dollar, backtick, backslash). Pick another one."
     }
 }
+function Write-Generated($Target, $Bytes) {
+    # Files copied off an ISO image land READ-ONLY, and a direct
+    # .NET write refuses to overwrite a read-only file. Write to
+    # a temp file and Copy-Item -Force over the target instead -
+    # Force is the one that clears the attribute. (First live run
+    # died on exactly this, at the splash image.)
+    $tmp = Join-Path $env:TEMP ([IO.Path]::GetRandomFileName())
+    [IO.File]::WriteAllBytes($tmp, $Bytes)
+    Copy-Item $tmp $Target -Force
+    Remove-Item $tmp -Force
+}
 
 Write-Host ""
 Write-Host "  TRINITY LINUX - USB stick maker" -ForegroundColor Cyan
@@ -99,7 +110,7 @@ Write-Host "Laying down the Trinity files..."
 Copy-Item (Join-Path $Root 'boot\grub\grub.cfg') (Join-Path $drive 'boot\grub\grub.cfg') -Force
 Copy-Item (Join-Path $Root 'boot\isolinux\isolinux.cfg') (Join-Path $drive 'isolinux\isolinux.cfg') -Force
 $b64 = (Get-Content (Join-Path $Root 'branding\splash.png.b64') -Raw).Trim()
-[IO.File]::WriteAllBytes((Join-Path $drive 'isolinux\splash.png'), [Convert]::FromBase64String($b64))
+Write-Generated (Join-Path $drive 'isolinux\splash.png') ([Convert]::FromBase64String($b64))
 
 $utf8 = New-Object Text.UTF8Encoding $false
 $preseed = Get-Content (Join-Path $Root 'preseed\preseed.cfg') -Raw
@@ -107,7 +118,7 @@ $preseed = $preseed.Replace('__USER__', $User).Replace('__FULLNAME__', $FullName
 $preseed = $preseed.Replace('__PASSWORD__', $Password).Replace('__HOSTNAME__', $Hostname)
 $preseed = $preseed.Replace('__TIMEZONE__', $Timezone)
 $preseed = $preseed.Replace('__WIFI_SSID__', $WifiSsid).Replace('__WIFI_PASSWORD__', $WifiPass)
-[IO.File]::WriteAllText((Join-Path $drive 'preseed.cfg'), $preseed, $utf8)
+Write-Generated (Join-Path $drive 'preseed.cfg') ($utf8.GetBytes($preseed))
 
 $triDir = Join-Path $drive 'trinity'
 $payDir = Join-Path $triDir 'payload'
@@ -130,7 +141,7 @@ TRINITY_WIFI_PASSWORD="$WifiPass"
 TRINITY_TAILSCALE_KEY="$TsKey"
 TRINITY_TIMEZONE="$Timezone"
 "@
-[IO.File]::WriteAllText((Join-Path $triDir 'trinity.conf'), $conf, $utf8)
+Write-Generated (Join-Path $triDir 'trinity.conf') ($utf8.GetBytes($conf))
 
 # --- verify the stick ---------------------------------------------------
 $missing = @()
