@@ -583,7 +583,7 @@ layer_ai() {
     CODE_MODEL="qwen2.5-coder:7b";  CHAT_MODEL="qwen3:4b"
   fi
   EMBED_MODEL="nomic-embed-text"
-  VL_MODEL="qwen2.5-vl:7b"
+  VL_MODEL="qwen2.5vl:7b"
   say " RAM tier: ${MEMGB}GB -> coder=$CODE_MODEL chat=$CHAT_MODEL vision=$VL_MODEL"
   echo "$CODE_MODEL" > /opt/trinity/code-model.txt
   echo "$CHAT_MODEL" > /opt/trinity/chat-model.txt
@@ -726,7 +726,7 @@ layer_control() {
   systemctl enable --now ydotoold 2>/dev/null || true
   cat > /usr/local/bin/trinity-see <<'SEOF'
 #!/bin/bash
-# Agent eyes: screenshot the desktop for the vision model (qwen2.5-vl).
+# Agent eyes: screenshot the desktop for the vision model (qwen2.5vl).
 OUT="${1:-/tmp/trinity-screen.png}"
 DISPLAY=:0 scrot -o "$OUT" && echo "$OUT"
 SEOF
@@ -824,9 +824,23 @@ CEOF
 layer_rf() {
   aptins libnfc-bin mfoc pcscd pcsc-tools libccid
   mkdir -p /opt/trinity/apps
-  curl -fsSL -o /opt/trinity/apps/qFlipper.AppImage \
-    https://update.flipperzero.one/qflipper/release/qFlipper-x86_64.AppImage \
-    && chmod +x /opt/trinity/apps/qFlipper.AppImage || warn "qFlipper download failed"
+  # qFlipper: Flipper's update directory names the current
+  # release AppImage - resolve it live and verify its sha256.
+  # (The original guessed URL 404'd on every run of the first
+  # live build; a pinned asset name would rot the same way.)
+  QF_JSON=$(curl -fsSL --max-time 30 https://update.flipperzero.one/qFlipper/directory.json 2>/dev/null)
+  QF_URL=$(printf '%s' "$QF_JSON" | jq -r '[.channels[] | select(.id=="release")][0].versions[0].files[] | select(.target=="linux/amd64" and .type=="AppImage") | .url' 2>/dev/null)
+  QF_SHA=$(printf '%s' "$QF_JSON" | jq -r '[.channels[] | select(.id=="release")][0].versions[0].files[] | select(.target=="linux/amd64" and .type=="AppImage") | .sha256' 2>/dev/null)
+  if [ -n "$QF_URL" ] && [ "$QF_URL" != "null" ] \
+     && curl -fsSL -o /opt/trinity/apps/qFlipper.AppImage "$QF_URL"; then
+    chmod +x /opt/trinity/apps/qFlipper.AppImage
+    if [ -n "$QF_SHA" ] && [ "$QF_SHA" != "null" ]; then
+      echo "$QF_SHA  /opt/trinity/apps/qFlipper.AppImage" | sha256sum -c - >/dev/null 2>&1 \
+        || warn "qFlipper checksum mismatch"
+    fi
+  else
+    warn "qFlipper download failed"
+  fi
   runuser -u "$USER_NAME" -- pipx install urh || warn "Universal Radio Hacker failed"
   check rtl_sdr pcscd
 }

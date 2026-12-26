@@ -80,6 +80,13 @@
   /usr/local/bin/trinity-build-menu and the provisioner
   plants its "Trinity Build" Desktop launcher at run start,
   removing it when the build completes.
+  Two first-build bugs fixed, both deterministic (they would
+  have failed on every retry forever): the vision model's
+  Ollama name is qwen2.5vl, not qwen2.5-vl (the hyphenated
+  name has no registry manifest); and the qFlipper download
+  URL was a guessed path that 404s - the RF layer now
+  resolves the current release AppImage from Flipper's own
+  update directory and verifies its sha256.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first
