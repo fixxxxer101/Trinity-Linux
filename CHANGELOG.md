@@ -54,6 +54,11 @@
   Listener side: a one-click play page served by the server itself
   (/listen.html - big play button, live title + listener count) plus
   a Desktop shortcut; the raw /stream URL works in VLC and apps.
+  AutoDJ: Liquidsoap shuffles ~/Radio/Music (watched folder) with
+  crossfades into an /autodj mount; /stream falls back to it and
+  fallback-override hands listeners to a live DJ on connect and
+  back on disconnect. MP3 encoding when the lame plugin is present,
+  AAC next, Vorbis as the floor.
 - Virtual mixer (grew out of the virtual cable ask): four permanent
   PipeWire channels (Cable - Browser / Game / Apps / Soundboard) plus
   a duplex Trinity Mix Bus. Every channel gets an A loopback feed

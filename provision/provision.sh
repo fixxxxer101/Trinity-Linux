@@ -735,6 +735,12 @@ layer_radio() {
   <mount type="normal">
     <mount-name>/stream</mount-name>
     <public>0</public>
+    <fallback-mount>/autodj</fallback-mount>
+    <fallback-override>1</fallback-override>
+  </mount>
+  <mount type="normal">
+    <mount-name>/autodj</mount-name>
+    <public>0</public>
   </mount>
   <fileserve>1</fileserve>
   <paths>
@@ -776,6 +782,60 @@ XEOF
   else
     warn "BUTT release not found (Mixxx still broadcasts)"
   fi
+  # AutoDJ (Liquidsoap): plays the music folder on shuffle with
+  # crossfades whenever nobody is live. It sources the /autodj
+  # mount; /stream falls back to it, and fallback-override pulls
+  # listeners to a live DJ the moment one connects - and back to
+  # the AutoDJ when the DJ hangs up. Fully automatic.
+  aptins liquidsoap
+  apt-get install -y -qq liquidsoap-plugin-lame >/dev/null 2>&1 \
+    || apt-get install -y -qq liquidsoap-plugin-fdkaac >/dev/null 2>&1 || true
+  if ls /usr/lib/liquidsoap/*/plugins/lame.cmxs >/dev/null 2>&1; then
+    ENC='%mp3(bitrate=192)'
+  elif ls /usr/lib/liquidsoap/*/plugins/fdkaac.cmxs >/dev/null 2>&1; then
+    ENC='%fdkaac(bitrate=192)'
+  else
+    ENC='%vorbis(quality=0.6)'
+  fi
+  mkdir -p "$USER_HOME/Radio/Music"
+  cat > "$USER_HOME/Radio/README.txt" <<'RDEOF'
+Drop music files in the Music folder here. The AutoDJ picks up new
+files on its own (it watches the folder), shuffles them, and
+crossfades between tracks whenever nobody is broadcasting live.
+RDEOF
+  chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/Radio"
+  mkdir -p /etc/liquidsoap
+  cat > /etc/liquidsoap/trinity-radio.liq <<LIQEOF
+# Trinity Radio AutoDJ
+music = playlist(mode="randomize", reload_mode="watch", "$USER_HOME/Radio/Music")
+radio = crossfade(music)
+radio = fallback(track_sensitive=false, [radio, blank()])
+output.icecast($ENC,
+  host="localhost", port=8000,
+  password="$SRC_PW", mount="/autodj",
+  name="Trinity Radio AutoDJ", description="Trinity Radio - AutoDJ",
+  public=false, radio)
+LIQEOF
+  chown "$USER_NAME":"$USER_NAME" /etc/liquidsoap/trinity-radio.liq
+  chmod 600 /etc/liquidsoap/trinity-radio.liq
+  cat > /etc/systemd/system/trinity-autodj.service <<UEOF
+[Unit]
+Description=Trinity Radio AutoDJ (Liquidsoap)
+After=network.target icecast2.service
+Wants=icecast2.service
+
+[Service]
+Type=simple
+User=$USER_NAME
+ExecStart=/usr/bin/liquidsoap /etc/liquidsoap/trinity-radio.liq
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UEOF
+  systemctl enable trinity-autodj 2>/dev/null
+  systemctl restart trinity-autodj 2>/dev/null || warn "AutoDJ service did not start"
   # Listener page: one click and the station plays. Served by
   # Icecast itself from its webroot - big play button (browsers
   # block autoplay with sound, so the click IS the play), live
@@ -870,7 +930,7 @@ Categories=Audio;Player;
 DEOF
   chmod +x "$USER_HOME/Desktop/Trinity Radio.desktop"
   chown "$USER_NAME":"$USER_NAME" "$USER_HOME/Desktop/Trinity Radio.desktop"
-  check icecast2 mixxx
+  check icecast2 mixxx liquidsoap
 }
 
 layer_remote() {
@@ -1063,6 +1123,9 @@ mkdir -p "$USER_HOME/Desktop"
     echo "  Listeners: http://this-machine:8000/listen.html - one click to"
     echo "  play (a Trinity Radio shortcut is on your Desktop as well)."
     echo "  Raw stream for VLC and apps: http://this-machine:8000/stream"
+    echo "  AutoDJ: ON - it shuffles ~/Radio/Music with crossfades whenever"
+    echo "  nobody is live. Go live and it steps aside; hang up and it"
+    echo "  takes back over. Drop songs in ~/Radio/Music anytime."
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Partitions (LVM thin - they grow as they fill): /trinity/models 150G,"
     echo "  memory 20G, skills 20G, databases 30G, knowledge 60G virtual."
