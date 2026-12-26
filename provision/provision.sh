@@ -836,6 +836,13 @@ XEOF
   systemctl enable icecast2 2>/dev/null
   systemctl restart icecast2 2>/dev/null || systemctl start icecast2 2>/dev/null \
     || warn "icecast2 did not start"
+  # Prove the server actually serves before calling it done.
+  for i in $(seq 1 12); do
+    curl -fsS http://127.0.0.1:8000/status-json.xsl >/dev/null 2>&1 && break
+    sleep 2
+  done
+  curl -fsS http://127.0.0.1:8000/status-json.xsl >/dev/null 2>&1 \
+    || warn "icecast2 is installed but not answering on :8000"
   # BUTT (broadcast using this tool) - the classic live-broadcast
   # interface: big start/stop button, VU meters, records while it
   # streams. Best-effort from its GitHub releases; Mixxx (above) is
@@ -891,6 +898,10 @@ output.icecast($ENC,
 LIQEOF
   chown "$USER_NAME":"$USER_NAME" /etc/liquidsoap/trinity-radio.liq
   chmod 600 /etc/liquidsoap/trinity-radio.liq
+  # The script must parse under Liquidsoap itself before its
+  # service is trusted with it.
+  liquidsoap --check /etc/liquidsoap/trinity-radio.liq >/dev/null 2>&1 \
+    || warn "AutoDJ script failed liquidsoap --check on this machine"
   cat > /etc/systemd/system/trinity-autodj.service <<UEOF
 [Unit]
 Description=Trinity Radio AutoDJ (Liquidsoap)

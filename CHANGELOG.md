@@ -5,10 +5,27 @@
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first
   boot and starts the provisioner.
-- Provisioner rebuilt as a step engine: 11 layers (tuning, base, security,
-  sdr, maker, dev, media, ai, rf, remote, branding), each stamped only after
-  its own verification passes; the flow resumes at the first unfinished step
-  after any interruption.
+- Provisioner rebuilt as a step engine: 15 layers (tuning, base, models,
+  security, sdr, maker, dev, media, ai, control, imagegen, rf, radio,
+  remote, branding), each stamped only after its own verification passes;
+  the flow resumes at the first unfinished step after any interruption.
+- Boot + stick (the final pieces): boot/ carries the Trinity boot overlay
+  authored against the real Kali 2026.4 ISO layout - GRUB gets a Trinity
+  automated entry first with a 5-second timeout and the stock entries
+  kept below; isolinux gets the same timeout + ontimeout into the same
+  entry; the stock splash path is replaced with Trinity's, branding
+  both boot modes. usb/MAKE-USB.bat is a thin launcher: it elevates,
+  downloads this repo, and hands off to usb/build-stick.ps1, which asks
+  the setup questions, resolves and downloads the current stock Kali
+  installer ISO, formats the picked USB disk (typed YES), lays the ISO
+  down, overlays boot/preseed/seed/config/payload, and verifies the
+  stick's file list before calling it done.
+- Verification pass: shellcheck over every shell script (clean at
+  warning level); the AutoDJ Liquidsoap script rendered with real
+  values and passed liquidsoap --check; the Icecast config rendered
+  and XML-validated with all three passwords landing; the radio layer
+  now proves Icecast answers on :8000 before stamping, and the AutoDJ
+  block gates on liquidsoap --check on the target machine.
 - Media layer includes GIMP (Clint's image editor from his Windows work)
   alongside Audacity, Blender, ffmpeg, OBS Studio and VLC.
 - FL Studio: no native Linux version exists, so the media layer installs
