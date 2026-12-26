@@ -14,6 +14,13 @@
   ("Access denied") where Copy-Item -Force had succeeded. All
   generated files (splash, preseed, config) now go through a
   temp-file + Copy-Item -Force path that clears the attribute.
+  Third live run: with Wi-Fi left blank, the preseed's empty
+  wireless keys made netcfg attempt WPA with a 0-character
+  passphrase and halt the unattended install on an "Invalid
+  passphrase" dialog. When no Wi-Fi is given, the builder now
+  strips the wireless keys from the generated preseed entirely
+  and adds netcfg/enable=false, so network configuration is
+  skipped outright (the install is offline by design).
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

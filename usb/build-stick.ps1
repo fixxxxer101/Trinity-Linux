@@ -117,7 +117,18 @@ $preseed = Get-Content (Join-Path $Root 'preseed\preseed.cfg') -Raw
 $preseed = $preseed.Replace('__USER__', $User).Replace('__FULLNAME__', $FullName)
 $preseed = $preseed.Replace('__PASSWORD__', $Password).Replace('__HOSTNAME__', $Hostname)
 $preseed = $preseed.Replace('__TIMEZONE__', $Timezone)
-$preseed = $preseed.Replace('__WIFI_SSID__', $WifiSsid).Replace('__WIFI_PASSWORD__', $WifiPass)
+if ($WifiSsid) {
+    $preseed = $preseed.Replace('__WIFI_SSID__', $WifiSsid).Replace('__WIFI_PASSWORD__', $WifiPass)
+} else {
+    # No Wi-Fi given: the wireless keys must NOT go in empty -
+    # netcfg treats an empty passphrase as a real (invalid) one
+    # and stops the unattended install on an error dialog.
+    # Drop the keys entirely and tell netcfg to skip network
+    # configuration; the install is fully offline anyway and
+    # the desktop joins Wi-Fi after. (First live run, 2026-12-26.)
+    $lines = $preseed -split "`r?`n" | Where-Object { $_ -notmatch 'netcfg/wireless' }
+    $preseed = ($lines -join "`n") + "`nd-i netcfg/enable boolean false`n"
+}
 Write-Generated (Join-Path $drive 'preseed.cfg') ($utf8.GetBytes($preseed))
 
 $triDir = Join-Path $drive 'trinity'
