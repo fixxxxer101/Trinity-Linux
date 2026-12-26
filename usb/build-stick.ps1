@@ -72,8 +72,14 @@ if (Test-Path $isoPath) {
 
 # --- format the stick + lay the ISO on it ----------------------------
 Write-Host "Formatting Disk $($disk.Number)..."
-Clear-Disk -Number $disk.Number -RemoveData -Confirm:$false
-Initialize-Disk -Number $disk.Number -PartitionStyle MBR
+try { Clear-Disk -Number $disk.Number -RemoveData -Confirm:$false }
+catch { Write-Host "Clear-Disk note: $($_.Exception.Message)" }
+# Clear-Disk empties the disk but leaves it initialized, so only
+# initialize when the disk is actually RAW. (First live run found
+# this the hard way on a card Clint had just formatted by hand.)
+if ((Get-Disk -Number $disk.Number).PartitionStyle -eq 'RAW') {
+    Initialize-Disk -Number $disk.Number -PartitionStyle MBR
+}
 $part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -IsActive -AssignDriveLetter
 Format-Volume -Partition $part -FileSystem FAT32 -NewFileSystemLabel 'TRINITY' -Confirm:$false | Out-Null
 $drive = "$($part.DriveLetter):\"

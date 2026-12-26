@@ -2,6 +2,14 @@
 
 ## v1.0.0 - 2026-12-26 (first build)
 
+- Stick-maker fixes from the first live run (2026-12-26): MAKE-USB.bat
+  now relaunches itself from TEMP before doing anything - cmd reads
+  batch files live, so running it from the very drive being formatted
+  deleted the script mid-run. And build-stick.ps1 only initializes
+  the target disk when it is actually RAW: Clear-Disk empties a disk
+  but leaves it initialized, so the old sequence died with "The disk
+  has already been initialized" on any previously-used card.
+
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first
   boot and starts the provisioner.
