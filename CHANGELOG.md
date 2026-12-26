@@ -20,6 +20,13 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- The version gate is GONE (Clint's call, same evening): the
+  updater no longer compares versions and walks away - every
+  run downloads the current builder AND the helper tools
+  (trinity-watch, trinity-build-menu, trinity-get-models)
+  fresh and re-applies them. A same-version fix can never
+  again be stranded in the repo while the box shows the old
+  version.
 - Second heal round, from the first box's second diagnostic:
   package installs now run DEBIAN_FRONTEND=noninteractive (a
   provisioner must never stall on a debconf prompt), the
