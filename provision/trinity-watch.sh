@@ -13,5 +13,12 @@ if [ -f /opt/trinity/DONE ]; then
   rm -f "$HOME/.config/autostart/trinity-build-watch.desktop"
   exit 0
 fi
-exec xfce4-terminal --title "Trinity is building itself - live build log" \
-  -e "tail -n 60 -f /var/log/trinity-provision.log"
+# Kali's XFCE ships QTerminal, not xfce4-terminal (the first
+# live build's launcher error proved it) - use whichever
+# terminal the system actually has.
+TERM_APP=""
+for t in qterminal xfce4-terminal gnome-terminal xterm; do
+  command -v "$t" >/dev/null 2>&1 && { TERM_APP="$t"; break; }
+done
+[ -n "$TERM_APP" ] || exit 0
+exec "$TERM_APP" -e "tail -n 60 -f /var/log/trinity-provision.log"

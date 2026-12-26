@@ -71,6 +71,9 @@
   and write the standard kali-rolling repo before using apt.
   (On the first live box the fix is one manual command; the
   builder resuming afterwards re-runs the starved layers.)
+  Terminal fix: Kali's XFCE ships QTerminal, not
+  xfce4-terminal - the build watcher now detects whichever
+  terminal the system actually has instead of naming one.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first
