@@ -87,6 +87,12 @@
   URL was a guessed path that 404s - the RF layer now
   resolves the current release AppImage from Flipper's own
   update directory and verifies its sha256.
+  New tool: provision/trinity-diag.sh - one script that
+  gathers builder state, layer stamps, filesystems, LVM pool
+  usage, memory, network and log errors into a single
+  TRINITY-DIAG.txt on the user's Desktop, fetched and run
+  with one curl line. (Clint's ask: one file to hand over,
+  not a dozen terminal photos.)
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first
