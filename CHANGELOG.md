@@ -20,6 +20,13 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- Second heal round, from the first box's second diagnostic:
+  package installs now run DEBIAN_FRONTEND=noninteractive (a
+  provisioner must never stall on a debconf prompt), the
+  thin-pool size math strips the "<" vgs prints in front of
+  free space, and the diagnostic gained full last-run
+  sections for the models/media/radio layers plus the apt
+  error lines.
 - Carries everything developed after the first pull: the
   radio layer's call order, per-package installs, the
   thin-provisioning guard, the apt-sources self-heal, the

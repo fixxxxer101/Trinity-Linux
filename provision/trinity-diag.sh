@@ -44,6 +44,18 @@ echo
 echo "===== LAYER VERDICTS (from the build log) ====="
 grep -E "Layer .*:|missing binaries|Flow pausing|Flow complete" /var/log/trinity-provision.log | tail -n 60
 echo
+echo "===== LAST MODELS SECTION (full) ====="
+tac /var/log/trinity-provision.log | sed -n "/Layer security/,/Layer models: running/p" | tac | head -n 80
+echo
+echo "===== LAST MEDIA SECTION (tail) ====="
+tac /var/log/trinity-provision.log | sed -n "/Layer ai/,/Layer media: running/p" | tac | tail -n 40
+echo
+echo "===== LAST RADIO SECTION (full) ====="
+tac /var/log/trinity-provision.log | sed -n "/Layer remote/,/Layer radio: running/p" | tac | head -n 80
+echo
+echo "===== APT ERRORS ====="
+grep -E "^E:|Failed to fetch" /var/log/trinity-provision.log | tail -n 25
+echo
 echo "===== ERRORS IN BUILD LOG ====="
 grep -iE "timed out|timeout|failed|error" /var/log/trinity-provision.log | tail -n 30
 echo

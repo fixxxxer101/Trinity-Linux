@@ -45,7 +45,11 @@ aptins() { # install packages ONE AT A TIME: a single bad name
   # that. Each layer's own check() judges what truly matters.
   local p
   for p in "$@"; do
-    apt-get install -y "$p" || warn "apt could not install: $p"
+    # noninteractive: a provisioner must NEVER stop on a
+    # debconf prompt (icecast2 asks questions at install
+    # time; run under a service with no TTY, that way lies
+    # a stalled or failed install).
+    DEBIAN_FRONTEND=noninteractive apt-get install -y "$p" || warn "apt could not install: $p"
   done
 }
 check() { # check binary... -> 0 if all present
@@ -448,11 +452,14 @@ layer_models() {
     # without them lvcreate refuses the pool outright - and the
     # first live build's pool silently never existed.
     command -v thin_check >/dev/null 2>&1 || aptins thin-provisioning-tools
+    command -v thin_check >/dev/null 2>&1 || warn "thin_check STILL missing after install attempt - thin pool cannot be created"
     # Pool takes 90% of whatever the VG has free - ~120G on the
     # 256G disk, ~750G on a 1T disk. Bigger drive, same recipe.
-    FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity 2>/dev/null | tr -d ' ')
+    # (vgs prints free space as "<141.68" - keep digits only,
+    # or the size math silently falls back.)
+    FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity 2>/dev/null | tr -dc '0-9.')
     POOLG=$(python3 -c "print(max(20, int(float('${FREE:-134}') * 0.9)))" 2>/dev/null || echo 120)
-    lvcreate -y -L "${POOLG}G" -T trinity/pool || warn "thin pool create failed"
+    lvcreate -y -L "${POOLG}G" -T trinity/pool || warn "thin pool create failed (POOLG=$POOLG FREE=$FREE)"
   fi
   sed -i 's/^[[:space:]#]*thin_pool_autoextend_threshold.*/	thin_pool_autoextend_threshold = 70/' /etc/lvm/lvm.conf 2>/dev/null
   sed -i 's/^[[:space:]#]*thin_pool_autoextend_percent.*/	thin_pool_autoextend_percent = 20/' /etc/lvm/lvm.conf 2>/dev/null
@@ -514,7 +521,7 @@ wipefs -a "$DEV"
 pvcreate -y "$DEV"
 pvchange --addtag trinity-pool-member "$DEV"
 vgextend trinity "$DEV"
-FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity | tr -d ' ')
+FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity | tr -dc '0-9.')
 EXT=$(python3 -c "print(max(1, int(float('$FREE') * 0.9)))")
 lvextend -y -L "+${EXT}G" trinity/pool
 mkdir -p /opt/trinity
