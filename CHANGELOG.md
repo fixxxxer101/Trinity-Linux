@@ -26,12 +26,15 @@
   Clint's Drive - too large and too binary for this repo). The AI layer
   now deploys it during the build when present: extract into ~/openclaw
   and docker compose up; the outcome is written in the build report.
-- Partition layout (Clint's design, in the preseed recipe): the AI's
-  concerns get their own partitions - /trinity/models 75 GB,
-  /trinity/memory 10 GB, /trinity/skills 8 GB, /trinity/databases
-  20 GB, /trinity/knowledge 25 GB - beside a 60 GB root and home.
-  Database data dirs are moved onto their partition and linked back;
-  Open WebUI data binds to memory; ComfyUI custom nodes link to skills.
+- Partition layout (Clint's design): LVM - root 60 GB and home 40 GB
+  as regular volumes; the AI's five concerns are THIN volumes in a
+  shared pool (models 150 GB, memory 20 GB, skills 20 GB, databases
+  30 GB, knowledge 60 GB - virtual sizes). Thin volumes only consume
+  disk as they fill and the pool auto-extends from the VG reserve
+  (dmeventd), so the partitions effectively resize themselves - plain
+  ext4 partitions cannot do that. Database data dirs are moved onto
+  their volume and linked back; Open WebUI data binds to memory;
+  ComfyUI custom nodes link to skills.
 - Shared models folder: ~/models links to /trinity/models and every
   app reads from it (ComfyUI extra_model_paths, kohya by path, Ollama's
   store symlinked in); the map ships as ~/models/MODELS.md.

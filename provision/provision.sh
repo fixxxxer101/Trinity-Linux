@@ -92,7 +92,7 @@ layer_tuning() {
 layer_base() {
   aptup
   aptins curl wget git unzip xz-utils build-essential dkms "linux-headers-$(uname -r)" \
-         python3 python3-pip pipx jq htop tmux vim nano file rsync
+         python3 python3-pip pipx jq htop tmux vim nano file rsync lvm2
   check curl git gcc python3 pipx jq
 }
 
@@ -236,6 +236,7 @@ layer_media() {
 
 run_layer tuning   layer_tuning
 run_layer base     layer_base
+run_layer models   layer_models
 run_layer security layer_security
 run_layer sdr      layer_sdr
 run_layer maker    layer_maker
@@ -248,9 +249,37 @@ run_layer media    layer_media
 # via extra_model_paths, kohya by path) or are linked into it
 # (Ollama's store is symlinked in). The map lives in MODELS.md.
 layer_models() {
-  # The /trinity partitions (laid down by the installer's recipe):
-  # models, memory, skills, databases, knowledge - each AI concern
-  # on its own partition, separated for easy access.
+  # The five AI partitions are THIN LVM volumes: each is provisioned
+  # large but only consumes disk as it actually fills, and the pool
+  # auto-extends from the VG reserve (dmeventd) - in effect they
+  # resize themselves. The installer left ~134G of the VG free for
+  # exactly this. (Plain ext4 partitions could NOT do this.)
+  if ! lvs trinity/pool >/dev/null 2>&1; then
+    lvcreate -y -L 120G -T trinity/pool || warn "thin pool create failed"
+  fi
+  sed -i 's/^[[:space:]#]*thin_pool_autoextend_threshold.*/	thin_pool_autoextend_threshold = 70/' /etc/lvm/lvm.conf 2>/dev/null
+  sed -i 's/^[[:space:]#]*thin_pool_autoextend_percent.*/	thin_pool_autoextend_percent = 20/' /etc/lvm/lvm.conf 2>/dev/null
+  systemctl enable --now lvm2-monitor 2>/dev/null || true
+  mklv() { # mklv <name> <virtual size> <mountpoint>
+    if ! lvs "trinity/$1" >/dev/null 2>&1; then
+      lvcreate -y -V "$2" -T trinity/pool -n "$1" && mkfs.ext4 -q "/dev/trinity/$1" \
+        || warn "thin volume $1 create failed"
+    fi
+    mkdir -p "$3"
+    local uuid
+    uuid=$(blkid -s UUID -o value "/dev/trinity/$1" 2>/dev/null)
+    if [ -n "$uuid" ] && ! grep -q "$uuid" /etc/fstab; then
+      echo "UUID=$uuid $3 ext4 defaults 0 2" >> /etc/fstab
+    fi
+    mountpoint -q "$3" || mount "$3" 2>/dev/null || warn "mount $3 failed"
+  }
+  if lvs trinity/pool >/dev/null 2>&1; then
+    mklv models    150G /trinity/models
+    mklv memory     20G /trinity/memory
+    mklv skills     20G /trinity/skills
+    mklv databases  30G /trinity/databases
+    mklv knowledge  60G /trinity/knowledge
+  fi
   if [ -d /trinity/models ]; then MODELS=/trinity/models; else MODELS="$USER_HOME/models"; fi
   mkdir -p "$MODELS"/{checkpoints,loras,vae,controlnet,embeddings,upscale-models,clip,text-encoders,gguf}
   mkdir -p /trinity/memory/{open-webui,openclaw,agents} \
@@ -278,17 +307,19 @@ One folder: ~/models. Every app reads from here; nothing is duplicated.
 
 ## The /trinity partitions
 
-| Partition | Size | Holds |
+| Partition | Virtual size | Holds |
 |---|---|---|
-| /trinity/models | 75 GB | this folder - all model weights |
-| /trinity/memory | 10 GB | agent memory: Open WebUI data, OpenClaw + agent memory stores |
-| /trinity/skills | 8 GB | skills: OpenClaw skills, ComfyUI custom nodes (linked in), scripts |
-| /trinity/databases | 20 GB | PostgreSQL / MariaDB / Redis data (linked from /var/lib), vector DBs |
-| /trinity/knowledge | 25 GB | knowledgebase: books, datasets, RAG corpora, LoRA training data |
+| /trinity/models | 150 GB | this folder - all model weights |
+| /trinity/memory | 20 GB | agent memory: Open WebUI data, OpenClaw + agent memory stores |
+| /trinity/skills | 20 GB | skills: OpenClaw skills, ComfyUI custom nodes (linked in), scripts |
+| /trinity/databases | 30 GB | PostgreSQL / MariaDB / Redis data (linked from /var/lib), vector DBs |
+| /trinity/knowledge | 60 GB | knowledgebase: books, datasets, RAG corpora, LoRA training data |
 
-~/models is a link to /trinity/models. If models ever outgrows its
-partition, mount a bigger drive over /trinity/models - every app
-already points here, so nothing else has to change.
+These are LVM THIN volumes: the virtual sizes are ceilings, not
+reservations - each volume only consumes real disk as it fills, all
+of them draw from one shared pool, and the pool auto-extends from
+the volume group's reserve. Watch real usage with: sudo lvs
+~/models is a link to /trinity/models.
 MEOF
   echo "$MODELS" > /opt/trinity/models-dir.txt
   chown -R "$USER_NAME":"$USER_NAME" "$MODELS"
@@ -696,7 +727,7 @@ run_layer branding layer_branding
 # ============================================================
 #  FLOW CONTROL - is every step stamped?
 # ============================================================
-ALL_LAYERS="tuning base security sdr maker dev media ai control imagegen rf remote branding"
+ALL_LAYERS="tuning base models security sdr maker dev media ai control imagegen rf remote branding"
 MISSING=""
 for l in $ALL_LAYERS; do [ -f "$STATE/$l.done" ] || MISSING="$MISSING $l"; done
 
@@ -733,8 +764,9 @@ mkdir -p "$USER_HOME/Desktop"
     echo "  3. In FL: Options > Audio settings > Device = PipeASIO,"
     echo "     sample rate 48000, and turn OFF 'Mix in buffer switch'."
     echo "OpenClaw: $OPENCLAW_NOTE"
-    echo "Partitions: /trinity/models 75G - memory 10G - skills 8G - databases 20G"
-    echo "  - knowledge 25G. One models folder for every app (map: ~/models/MODELS.md)."
+    echo "Partitions (LVM thin - they grow as they fill): /trinity/models 150G,"
+    echo "  memory 20G, skills 20G, databases 30G, knowledge 60G virtual."
+    echo "  One models folder for every app (map: ~/models/MODELS.md)."
     echo "Image gen: ComfyUI http://localhost:8188 (CPU mode - works, not fast);"
     echo "  LoRA training via kohya in ~/imagegen/sd-scripts (very slow without CUDA)."
     echo "Agent control: xdotool/ydotool + trinity-see + OCR - your agents can"
