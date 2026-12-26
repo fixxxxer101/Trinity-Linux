@@ -8,6 +8,10 @@
   fixes had no ride to the box until the number moved. (The
   provisioner now also refreshes /etc/trinity-release at
   completion, so a heal-pull updates the papers to match.)
+- The updater now cache-busts its fetches (a unique query
+  string per run): GitHub's raw server caches files for
+  ~5 minutes, which made the first heal attempt read the
+  pre-bump VERSION and declare itself up to date.
 - Carries everything developed after the first pull: the
   radio layer's call order, per-package installs, the
   thin-provisioning guard, the apt-sources self-heal, the
