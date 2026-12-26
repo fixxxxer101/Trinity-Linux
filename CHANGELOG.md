@@ -51,6 +51,9 @@
   Broadcast interfaces: BUTT (best-effort from its GitHub releases)
   and Mixxx (repo package - DJ decks + native broadcast). Feed the
   encoder from the Mix Bus and the whole virtual mixer is the station.
+  Listener side: a one-click play page served by the server itself
+  (/listen.html - big play button, live title + listener count) plus
+  a Desktop shortcut; the raw /stream URL works in VLC and apps.
 - Virtual mixer (grew out of the virtual cable ask): four permanent
   PipeWire channels (Cable - Browser / Game / Apps / Soundboard) plus
   a duplex Trinity Mix Bus. Every channel gets an A loopback feed

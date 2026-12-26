@@ -776,6 +776,100 @@ XEOF
   else
     warn "BUTT release not found (Mixxx still broadcasts)"
   fi
+  # Listener page: one click and the station plays. Served by
+  # Icecast itself from its webroot - big play button (browsers
+  # block autoplay with sound, so the click IS the play), live
+  # track title + listener count from the status JSON.
+  cat > /usr/share/icecast2/web/listen.html <<'HTMLEOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trinity Radio</title>
+<style>
+  body { background:#0b0e13; color:#e8e4d8; font-family:system-ui,sans-serif; display:flex; min-height:100vh; margin:0; align-items:center; justify-content:center; }
+  .card { text-align:center; padding:2rem; max-width:26rem; }
+  h1 { color:#d4af37; letter-spacing:.15em; margin:.2em 0; }
+  .sub { color:#7fd4c1; letter-spacing:.3em; font-size:.75rem; text-transform:uppercase; }
+  #play { width:7rem; height:7rem; border-radius:50%; border:2px solid #d4af37; background:#131926; color:#d4af37; font-size:2.4rem; cursor:pointer; margin:1.5rem 0 1rem; }
+  #play:hover { background:#1b2436; }
+  #state { color:#9fb3c8; min-height:1.4em; }
+  #title { font-size:1.1rem; min-height:1.5em; margin-top:.6rem; }
+  #listeners { color:#5f7186; font-size:.85rem; margin-top:.4rem; }
+  input[type=range] { width:70%; accent-color:#d4af37; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="sub">Private Station</div>
+  <h1>TRINITY RADIO</h1>
+  <button id="play" aria-label="Play or pause">&#9654;</button>
+  <div id="state">Press play</div>
+  <div id="title"></div>
+  <div id="listeners"></div>
+  <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume">
+  <audio id="player" preload="none"></audio>
+</div>
+<script>
+  var player = document.getElementById('player');
+  var btn = document.getElementById('play');
+  var state = document.getElementById('state');
+  var playing = false;
+  btn.onclick = function() {
+    if (!playing) {
+      player.src = '/stream';
+      player.play();
+      btn.innerHTML = '&#10074;&#10074;';
+      state.textContent = 'Live';
+      playing = true;
+    } else {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+      btn.innerHTML = '&#9654;';
+      state.textContent = 'Paused';
+      playing = false;
+    }
+  };
+  document.getElementById('vol').oninput = function() { player.volume = this.value; };
+  function refresh() {
+    fetch('/status-json.xsl').then(function(r) { return r.json(); }).then(function(d) {
+      var src = d.icestats && d.icestats.source;
+      if (Array.isArray(src)) {
+        src = src.filter(function(s) { return s.listenurl && s.listenurl.indexOf('/stream') >= 0; })[0];
+      }
+      var t = document.getElementById('title');
+      var l = document.getElementById('listeners');
+      if (src) {
+        t.textContent = src.title || '';
+        l.textContent = (src.listeners || 0) + ' listening';
+        if (!playing) state.textContent = 'On air - press play';
+      } else {
+        t.textContent = '';
+        l.textContent = '';
+        if (!playing) state.textContent = 'Off air - waiting for the broadcast';
+      }
+    }).catch(function() {});
+  }
+  refresh();
+  setInterval(refresh, 15000);
+</script>
+</body>
+</html>
+HTMLEOF
+  cat > "$USER_HOME/Desktop/Trinity Radio.desktop" <<DEOF
+[Desktop Entry]
+Type=Application
+Name=Trinity Radio - Listen
+Comment=Play the Trinity Radio station
+Exec=xdg-open http://localhost:8000/listen.html
+Icon=audio-speakers
+Terminal=false
+Categories=Audio;Player;
+DEOF
+  chmod +x "$USER_HOME/Desktop/Trinity Radio.desktop"
+  chown "$USER_NAME":"$USER_NAME" "$USER_HOME/Desktop/Trinity Radio.desktop"
   check icecast2 mixxx
 }
 
@@ -966,6 +1060,9 @@ mkdir -p "$USER_HOME/Desktop"
     echo "  type Icecast, server localhost port 8000, mount /stream,"
     echo "  password = the source password. Feed BUTT from the Mix Bus"
     echo "  and the whole mixer - mic, browser, soundboard - is the station."
+    echo "  Listeners: http://this-machine:8000/listen.html - one click to"
+    echo "  play (a Trinity Radio shortcut is on your Desktop as well)."
+    echo "  Raw stream for VLC and apps: http://this-machine:8000/stream"
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Partitions (LVM thin - they grow as they fill): /trinity/models 150G,"
     echo "  memory 20G, skills 20G, databases 30G, knowledge 60G virtual."
