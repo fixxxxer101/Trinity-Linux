@@ -1,0 +1,27 @@
+# ============================================================
+#  TRINITY LINUX - the ONLY file you fill in before flashing.
+#  Everything else about the install is automatic.
+# ============================================================
+
+# The name you log in with, and your password on the new system.
+TRINITY_USER="clint"
+TRINITY_FULLNAME="Clint"
+TRINITY_PASSWORD="CHANGE-ME"
+
+# Machine name on the network.
+TRINITY_HOSTNAME="trinity"
+
+# Your Wi-Fi (used by the installer and the finished system).
+# Leave blank if the laptop will be plugged into Ethernet.
+TRINITY_WIFI_SSID=""
+TRINITY_WIFI_PASSWORD=""
+
+# Tailscale auth key (OPTIONAL). If you paste one here, the
+# machine joins your tailnet by itself during the build.
+# Get one at: https://login.tailscale.com/admin/settings/keys
+# (Reusable + pre-approved recommended.) Leave blank to join
+# later from the desktop instead - one click, same result.
+TRINITY_TAILSCALE_KEY=""
+
+# Timezone (already yours).
+TRINITY_TIMEZONE="America/New_York"

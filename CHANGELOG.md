@@ -1,0 +1,23 @@
+# Trinity Linux - Changelog
+
+## v1.0.0 - 2026-12-26 (first build)
+
+- Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
+  unattended via preseed, plants a seed; the seed pulls this repo on first
+  boot and starts the provisioner.
+- Provisioner rebuilt as a step engine: 11 layers (tuning, base, security,
+  sdr, maker, dev, media, ai, rf, remote, branding), each stamped only after
+  its own verification passes; the flow resumes at the first unfinished step
+  after any interruption.
+- AI core: Ollama from its GitHub release, Qwen models sized to installed
+  RAM (7B coder tier at 8 GB, 14B tier at 16 GB), claude-code-router reroutes
+  Claude-shaped traffic to the local models, Open WebUI chat front-end,
+  OpenClaw scaffold.
+- Dual versioning: Trinity version in `VERSION` + `/etc/trinity-release`,
+  recorded alongside the Kali base; `trinity-version` prints both.
+- `trinity-update` stub (Current Update Logic): fetches the current layer
+  from this repo at run time; never touches Kali packages.
+- Branding: Trinity splash (Plymouth + GRUB), login background, wallpaper.
+- Hardware target: HP Laptop 15-dy1031nr (i5-1035G1, 8 GB, 256 GB NVMe).
+  Known pending hardware: second 8 GB DDR4-2666 stick (Samsung
+  M471A1K43CB1-CTD) for the 16 GB AI tier.

@@ -1,0 +1,11 @@
+# ISOs and build scratch - never in the repo
+iso-work/*.iso
+iso-work/stage/
+iso-work/disk-info.txt
+
+# The REAL config carries Clint's password / Wi-Fi / keys.
+# Only the template is committed. No exceptions.
+config/trinity.conf
+
+# Sync metadata
+*.muse-github-snapshot-sync.json

@@ -1,0 +1,16 @@
+[Unit]
+Description=Trinity Linux seed (fetches the Trinity layer from GitHub, once)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/opt/trinity/SEEDED
+
+[Service]
+Type=oneshot
+ExecStart=/opt/trinity/seed.sh
+RemainAfterExit=no
+TimeoutStartSec=infinity
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

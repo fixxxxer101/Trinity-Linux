@@ -1,0 +1,16 @@
+[Unit]
+Description=Trinity Linux first-boot provisioner (runs once, then disables itself)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/opt/trinity/DONE
+
+[Service]
+Type=oneshot
+ExecStart=/opt/trinity/provision.sh
+RemainAfterExit=no
+TimeoutStartSec=infinity
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target
