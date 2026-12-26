@@ -33,6 +33,15 @@
   (zram covers it), and that check has its own preseed key.
   Added partman-basicfilesystems/no_swap=false ("do not return
   to the menu, proceed without swap") to the preseed.
+  Fifth live run - the install completed and booted, with two
+  findings: (1) The installer lowercased the login to "gh0st"
+  while the planted config said "Gh0st" - the provisioner now
+  resolves the config's user against /etc/passwd ignoring case
+  and uses the real account name everywhere (the account on
+  disk wins). (2) No desktop: on Kali's simple-cdd media the
+  tasksel xfce-desktop task is not carried and was silently
+  skipped; the preseed now pulls the desktop in explicitly
+  via pkgsel/include kali-desktop-xfce.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

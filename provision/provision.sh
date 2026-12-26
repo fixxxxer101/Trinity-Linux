@@ -19,6 +19,13 @@ STATE=/opt/trinity/state
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
 USER_NAME="${TRINITY_USER:-clint}"
+# The account on disk wins over the config's spelling: an
+# installer may lowercase the login name the stick carried
+# (the Gh0st run did - account came out "gh0st"), so resolve
+# the config value against /etc/passwd ignoring case and use
+# the account's real name everywhere below.
+REAL_USER=$(getent passwd | awk -F: -v u="$USER_NAME" 'tolower($1) == tolower(u) {print $1; exit}')
+[ -n "$REAL_USER" ] && USER_NAME="$REAL_USER"
 USER_HOME=$(getent passwd "$USER_NAME" | cut -d: -f6)
 [ -z "$USER_HOME" ] && USER_HOME="/home/$USER_NAME"
 
