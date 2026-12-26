@@ -46,11 +46,26 @@ Write-Host "  internal drive WIPED and rebuilt as Trinity. Be sure." -Foreground
 Write-Host ""
 
 $FullName = Ask "Your full name" "Clint"
-$User     = Ask "Login name for the new system" "clint"
+$UserInput = Ask "Login name for the new system" "clint"
+# Linux login names are lowercase-only in this builder (Clint's
+# call after the Gh0st run, 2026-12-26): an uppercase name can be
+# silently lowercased by the installer while other tools keep the
+# capitals, and the two then disagree about the account. Lowercase
+# it here, at the source, and say so when it changes.
+$User = $UserInput.ToLower()
+if ($User -ne $UserInput) { Write-Host "Login name lowercased to '$User'." }
+if ($User -notmatch '^[a-z_][a-z0-9_-]*$') {
+    throw "Login name '$UserInput' is not a valid Linux login name (letters, digits, - and _ only, starting with a letter or _)."
+}
 $Password = AskSecret "Password for $User (typed once here, baked into the stick)"
 if ([string]::IsNullOrWhiteSpace($Password)) { throw "A password is required." }
 CheckChars "Password" $Password
-$Hostname = Ask "Machine name on the network" "trinity"
+$HostInput = Ask "Machine name on the network" "trinity"
+$Hostname = $HostInput.ToLower()
+if ($Hostname -ne $HostInput) { Write-Host "Machine name lowercased to '$Hostname'." }
+if ($Hostname -notmatch '^[a-z0-9][a-z0-9-]*$') {
+    throw "Machine name '$HostInput' is not a valid hostname (letters, digits and - only)."
+}
 $WifiSsid = Ask "Wi-Fi name (blank = Ethernet only)" ""
 $WifiPass = ""
 if ($WifiSsid) { $WifiPass = AskSecret "Wi-Fi password"; CheckChars "Wi-Fi password" $WifiPass }

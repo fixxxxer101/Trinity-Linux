@@ -21,6 +21,12 @@
   strips the wireless keys from the generated preseed entirely
   and adds netcfg/enable=false, so network configuration is
   skipped outright (the install is offline by design).
+  Also at Clint's direction: the builder now lowercases the
+  login name and the machine name at entry (announcing when it
+  does) and rejects names that are not valid Linux login /
+  host names - the uppercase "Gh0st" login was a coin flip on
+  whether the installer and the provisioner would agree about
+  the account, and the flip is no longer Clint's problem.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first
