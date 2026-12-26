@@ -1,5 +1,22 @@
 # Trinity Linux - Changelog
 
+## v1.1.0 - 2026-12-26 (first build, healed)
+
+- The version bump itself is a fix: the first box's branding
+  layer had already stamped its papers "1.0.0", and the
+  updater only moves on a version change - so the day's
+  fixes had no ride to the box until the number moved. (The
+  provisioner now also refreshes /etc/trinity-release at
+  completion, so a heal-pull updates the papers to match.)
+- Carries everything developed after the first pull: the
+  radio layer's call order, per-package installs, the
+  thin-provisioning guard, the apt-sources self-heal, the
+  live Desktop status checklist, the build control as a repo
+  pull, the qFlipper and vision-model corrections, the
+  diagnostic tool - and the TRINITY_DOWNLOAD_MODELS=later
+  option with trinity-get-models (the feature that earns
+  the middle number).
+
 ## v1.0.0 - 2026-12-26 (first build)
 
 - Stick-maker fixes from the first live run (2026-12-26): MAKE-USB.bat

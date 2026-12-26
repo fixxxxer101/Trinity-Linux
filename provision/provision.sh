@@ -1358,6 +1358,16 @@ if [ -n "$MISSING" ]; then
   exit 0
 fi
 
+# Keep the box's version papers honest after a heal-pull: if
+# this run arrived via trinity-update, /etc/trinity-release
+# may still name the older version the branding layer stamped
+# (branding itself is already stamped and will not re-run).
+# The updater keys on that file - refresh it to the version
+# that actually ran, or every future check re-pulls forever.
+if [ -f /etc/trinity-release ]; then
+  sed -i "s/^TRINITY_VERSION=.*/TRINITY_VERSION=$TRINITY_VERSION/" /etc/trinity-release
+fi
+
 touch "$STAMP"
 # The build stays visible until it is done: remove the login
 # watcher the seed planted (it would remove itself at the
