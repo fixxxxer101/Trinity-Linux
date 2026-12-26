@@ -381,12 +381,12 @@ layer_models() {
     mountpoint -q "$3" || mount "$3" 2>/dev/null || warn "mount $3 failed"
   }
   if lvs trinity/pool >/dev/null 2>&1; then
-    mklv models    150G /trinity/models
-    mklv music     100G /trinity/music
-    mklv memory     20G /trinity/memory
-    mklv skills     20G /trinity/skills
-    mklv databases  30G /trinity/databases
-    mklv knowledge  60G /trinity/knowledge
+    mklv models    400G /trinity/models
+    mklv music     300G /trinity/music
+    mklv memory     40G /trinity/memory
+    mklv skills     40G /trinity/skills
+    mklv databases  60G /trinity/databases
+    mklv knowledge 150G /trinity/knowledge
   fi
   # Growth path: the internal disk is a starter. Any extra drive
   # can be folded into the volume group later with ONE command -
@@ -395,25 +395,44 @@ layer_models() {
   cat > /usr/local/bin/trinity-add-drive <<'ADEOF'
 #!/bin/bash
 # Usage: sudo trinity-add-drive /dev/sdX
-# The named drive is WIPED and added to the trinity volume group;
-# the thin pool is extended into ~90% of the new free space (the
-# rest stays as reserve for the pool's own auto-extend).
+# Locks a drive into THIS PC: after a typed YES the drive is wiped
+# and made a permanent member of the trinity storage pool, and the
+# pool is extended into ~90% of the new free space. There is no
+# casual undo - un-joining means shrinking the pool first.
 set -e
 DEV="${1:-}"
 if [ -z "$DEV" ] || [ ! -b "$DEV" ]; then
   echo "Usage: sudo trinity-add-drive /dev/sdX  (the NEW drive - it gets WIPED)"
   exit 1
 fi
-echo "About to WIPE $DEV and fold it into the Trinity storage pool."
+case "$DEV" in
+  /dev/nvme0n1*) echo "That is this PC's system drive. Refusing."; exit 1 ;;
+esac
+if pvs --noheadings -o pv_name,vg_name 2>/dev/null | grep -q "^  $DEV trinity"; then
+  echo "$DEV is already locked into this PC's pool. Nothing to do."
+  exit 0
+fi
+if lsblk -n -o MOUNTPOINT "$DEV" 2>/dev/null | grep -q .; then
+  echo "$DEV has mounted partitions. Unmount it first. Refusing."
+  exit 1
+fi
+echo "About to WIPE $DEV and lock it into this PC as pool storage."
+echo "This is permanent: the PC will expect this drive from now on."
 read -r -p "Type YES to continue: " OK
 [ "$OK" = "YES" ] || { echo "Aborted."; exit 1; }
 wipefs -a "$DEV"
 pvcreate -y "$DEV"
+pvchange --addtag trinity-pool-member "$DEV"
 vgextend trinity "$DEV"
 FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity | tr -d ' ')
 EXT=$(python3 -c "print(max(1, int(float('$FREE') * 0.9)))")
 lvextend -y -L "+${EXT}G" trinity/pool
-echo "Done - the pool grew by about ${EXT}G. See it with: sudo lvs"
+mkdir -p /opt/trinity
+printf '%s  %s  %s  locked into the trinity pool\n' \
+  "$(date '+%Y-%m-%d %H:%M')" "$DEV" "$(lsblk -dn -o SIZE "$DEV" | tr -d ' ')" \
+  >> /opt/trinity/storage-members.txt
+echo "Done - $DEV is now a permanent part of this PC (pool +~${EXT}G)."
+echo "Recorded in /opt/trinity/storage-members.txt. See it with: sudo pvs"
 ADEOF
   chmod +x /usr/local/bin/trinity-add-drive
   if [ -d /trinity/models ]; then MODELS=/trinity/models; else MODELS="$USER_HOME/models"; fi
@@ -456,12 +475,12 @@ One folder: ~/models. Every app reads from here; nothing is duplicated.
 
 | Partition | Virtual size | Holds |
 |---|---|---|
-| /trinity/models | 150 GB | this folder - all model weights |
-| /trinity/music | 100 GB | ALL music - ~/Music links here; the radio AutoDJ's library |
-| /trinity/memory | 20 GB | agent memory: Open WebUI data, OpenClaw + agent memory stores |
-| /trinity/skills | 20 GB | skills: OpenClaw skills, ComfyUI custom nodes (linked in), scripts |
-| /trinity/databases | 30 GB | PostgreSQL / MariaDB / Redis data (linked from /var/lib), vector DBs |
-| /trinity/knowledge | 60 GB | knowledgebase: books, datasets, RAG corpora, LoRA training data |
+| /trinity/models | 400 GB | this folder - all model weights |
+| /trinity/music | 300 GB | ALL music - ~/Music links here; the radio AutoDJ's library |
+| /trinity/memory | 40 GB | agent memory: Open WebUI data, OpenClaw + agent memory stores |
+| /trinity/skills | 40 GB | skills: OpenClaw skills, ComfyUI custom nodes (linked in), scripts |
+| /trinity/databases | 60 GB | PostgreSQL / MariaDB / Redis data (linked from /var/lib), vector DBs |
+| /trinity/knowledge | 150 GB | knowledgebase: books, datasets, RAG corpora, LoRA training data |
 
 These are LVM THIN volumes: the virtual sizes are ceilings, not
 reservations - each volume only consumes real disk as it fills, all
@@ -1181,8 +1200,8 @@ mkdir -p "$USER_HOME/Desktop"
     echo "  nobody is live. Go live and it steps aside; hang up and it"
     echo "  takes back over. Drop songs in ~/Music anytime."
     echo "OpenClaw: $OPENCLAW_NOTE"
-    echo "Partitions (LVM thin - they grow as they fill): /trinity/models 150G,"
-    echo "  music 100G, memory 20G, skills 20G, databases 30G, knowledge 60G."
+    echo "Partitions (LVM thin - they grow as they fill): /trinity/models 400G,"
+    echo "  music 300G, memory 40G, skills 40G, databases 60G, knowledge 150G."
     echo "  One models folder for every app (map: ~/models/MODELS.md)."
     echo "Image gen: ComfyUI http://localhost:8188 (CPU mode - works, not fast);"
     echo "  LoRA training via kohya in ~/imagegen/sd-scripts (very slow without CUDA)."

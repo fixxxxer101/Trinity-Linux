@@ -27,9 +27,10 @@
   now deploys it during the build when present: extract into ~/openclaw
   and docker compose up; the outcome is written in the build report.
 - Partition layout (Clint's design): LVM - root 60 GB and home 40 GB
-  as regular volumes; the AI's five concerns are THIN volumes in a
-  shared pool (models 150 GB, memory 20 GB, skills 20 GB, databases
-  30 GB, knowledge 60 GB - virtual sizes). Thin volumes only consume
+  as regular volumes; the AI's concerns are THIN volumes in a
+  shared pool (models 400 GB, music 300 GB, memory 40 GB, skills
+  40 GB, databases 60 GB, knowledge 150 GB - virtual sizes, raised
+  once extended storage became the plan). Thin volumes only consume
   disk as they fill and the pool auto-extends from the VG reserve
   (dmeventd), so the partitions effectively resize themselves - plain
   ext4 partitions cannot do that. Database data dirs are moved onto
@@ -38,7 +39,11 @@
 - Storage growth path: trinity-add-drive - plug in any extra drive,
   run one command, and it is wiped and folded into the LVM volume
   group; the thin pool extends into it, so every /trinity partition
-  gains the room with no path changes. (The 256 GB internal disk is
+  gains the room with no path changes. Membership is a lock-in by
+  design (Clint's spec): typed-YES confirmation, hard guards (never
+  the system drive, never a mounted drive, never one already in),
+  an LVM member tag burned onto the drive, and a ledger kept at
+  /opt/trinity/storage-members.txt. (The 256 GB internal disk is
   a starter; models + music outgrow it by design.) The pool likewise
   sizes itself to 90% of free VG space at build time, so swapping
   in a bigger internal drive changes nothing in the recipe.
