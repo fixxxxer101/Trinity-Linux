@@ -378,6 +378,7 @@ layer_models() {
   }
   if lvs trinity/pool >/dev/null 2>&1; then
     mklv models    150G /trinity/models
+    mklv music     100G /trinity/music
     mklv memory     20G /trinity/memory
     mklv skills     20G /trinity/skills
     mklv databases  30G /trinity/databases
@@ -390,7 +391,18 @@ layer_models() {
            /trinity/knowledge/{books,datasets,rag,training-data} \
            /trinity/databases/{postgresql,mariadb,redis,chroma} 2>/dev/null
   [ ! -e "$USER_HOME/models" ] && ln -s "$MODELS" "$USER_HOME/models" 2>/dev/null
-  chown -R "$USER_NAME":"$USER_NAME" /trinity/memory /trinity/skills /trinity/knowledge 2>/dev/null
+  chown -R "$USER_NAME":"$USER_NAME" /trinity/memory /trinity/skills /trinity/knowledge /trinity/music 2>/dev/null
+  # ~/Music points at the music partition: ONE music source that
+  # every app (and the radio AutoDJ) reads - not ten trees deep.
+  if [ -d /trinity/music ]; then
+    if [ -L "$USER_HOME/Music" ]; then
+      :
+    elif [ -d "$USER_HOME/Music" ] && [ -z "$(ls -A "$USER_HOME/Music" 2>/dev/null)" ]; then
+      rmdir "$USER_HOME/Music" 2>/dev/null && ln -s /trinity/music "$USER_HOME/Music"
+    elif [ ! -e "$USER_HOME/Music" ]; then
+      ln -s /trinity/music "$USER_HOME/Music"
+    fi
+  fi
   cat > "$MODELS/MODELS.md" <<'MEOF'
 # Trinity shared models folder - the file table
 
@@ -413,6 +425,7 @@ One folder: ~/models. Every app reads from here; nothing is duplicated.
 | Partition | Virtual size | Holds |
 |---|---|---|
 | /trinity/models | 150 GB | this folder - all model weights |
+| /trinity/music | 100 GB | ALL music - ~/Music links here; the radio AutoDJ's library |
 | /trinity/memory | 20 GB | agent memory: Open WebUI data, OpenClaw + agent memory stores |
 | /trinity/skills | 20 GB | skills: OpenClaw skills, ComfyUI custom nodes (linked in), scripts |
 | /trinity/databases | 30 GB | PostgreSQL / MariaDB / Redis data (linked from /var/lib), vector DBs |
@@ -797,17 +810,22 @@ XEOF
   else
     ENC='%vorbis(quality=0.6)'
   fi
-  mkdir -p "$USER_HOME/Radio/Music"
-  cat > "$USER_HOME/Radio/README.txt" <<'RDEOF'
-Drop music files in the Music folder here. The AutoDJ picks up new
-files on its own (it watches the folder), shuffles them, and
-crossfades between tracks whenever nobody is broadcasting live.
+  # Music lives on its own partition: /trinity/music is the ONE
+  # music source for the whole system (the models layer links
+  # ~/Music to it). The AutoDJ reads it directly - one spot,
+  # not ten trees deep.
+  mkdir -p /trinity/music
+  cat > /trinity/music/README.txt <<'RDEOF'
+This is the ONE music folder for the whole system - its own
+partition (/trinity/music), and ~/Music points here too, so every
+app's library is this same folder. The radio AutoDJ shuffles from
+here; drop files in and it picks them up on its own.
 RDEOF
-  chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/Radio"
+  chown -R "$USER_NAME":"$USER_NAME" /trinity/music
   mkdir -p /etc/liquidsoap
   cat > /etc/liquidsoap/trinity-radio.liq <<LIQEOF
 # Trinity Radio AutoDJ
-music = playlist(mode="randomize", reload_mode="watch", "$USER_HOME/Radio/Music")
+music = playlist(mode="randomize", reload_mode="watch", "/trinity/music")
 radio = crossfade(music)
 radio = fallback(track_sensitive=false, [radio, blank()])
 output.icecast($ENC,
@@ -1123,12 +1141,12 @@ mkdir -p "$USER_HOME/Desktop"
     echo "  Listeners: http://this-machine:8000/listen.html - one click to"
     echo "  play (a Trinity Radio shortcut is on your Desktop as well)."
     echo "  Raw stream for VLC and apps: http://this-machine:8000/stream"
-    echo "  AutoDJ: ON - it shuffles ~/Radio/Music with crossfades whenever"
+    echo "  AutoDJ: ON - it shuffles ~/Music with crossfades whenever"
     echo "  nobody is live. Go live and it steps aside; hang up and it"
-    echo "  takes back over. Drop songs in ~/Radio/Music anytime."
+    echo "  takes back over. Drop songs in ~/Music anytime."
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Partitions (LVM thin - they grow as they fill): /trinity/models 150G,"
-    echo "  memory 20G, skills 20G, databases 30G, knowledge 60G virtual."
+    echo "  music 100G, memory 20G, skills 20G, databases 30G, knowledge 60G."
     echo "  One models folder for every app (map: ~/models/MODELS.md)."
     echo "Image gen: ComfyUI http://localhost:8188 (CPU mode - works, not fast);"
     echo "  LoRA training via kohya in ~/imagegen/sd-scripts (very slow without CUDA)."

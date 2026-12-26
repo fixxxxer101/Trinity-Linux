@@ -35,6 +35,10 @@
   ext4 partitions cannot do that. Database data dirs are moved onto
   their volume and linked back; Open WebUI data binds to memory;
   ComfyUI custom nodes link to skills.
+- Music gets its own thin volume (Clint): /trinity/music, 100 GB
+  virtual - ONE music source for every system. ~/Music symlinks to
+  it, so every app's default library is the same folder, and the
+  radio AutoDJ reads it directly.
 - Shared models folder: ~/models links to /trinity/models and every
   app reads from it (ComfyUI extra_model_paths, kohya by path, Ollama's
   store symlinked in); the map ships as ~/models/MODELS.md.
