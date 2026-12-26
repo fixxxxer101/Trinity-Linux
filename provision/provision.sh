@@ -1241,6 +1241,10 @@ if [ -n "$MISSING" ]; then
 fi
 
 touch "$STAMP"
+# The build stays visible until it is done: remove the login
+# watcher the seed planted (it would remove itself at the
+# next login anyway, but done means done).
+rm -f "$USER_HOME/.config/autostart/trinity-build-watch.desktop"
 systemctl disable trinity-provision.service 2>/dev/null
 say "Every layer stamped. Provisioning complete - rebooting into Trinity Linux."
 sync

@@ -51,6 +51,14 @@
   Trinity parts change all the time, so they are applied last,
   every run. The unpack re-happens only if the ISO itself
   changes (the tree is stamped against it).
+  The build is now VISIBLE while it works (Clint, after the
+  first live build ran silently): the seed keeps a status
+  file on the Desktop from its first breath (starting /
+  waiting for network / builder started), and plants a login
+  watcher that opens a terminal tailing the live build log
+  at every graphical login until the build completes - then
+  the provisioner removes it. A working build no longer
+  looks like a dead one.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

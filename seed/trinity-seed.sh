@@ -14,13 +14,48 @@ say() { echo "[trinity-seed] $*"; }
 
 [ -f /opt/trinity/SEEDED ] && { say "already seeded"; exit 0; }
 
+# --- make the work VISIBLE --------------------------------------
+# From its first breath the seed keeps a status file on the
+# user's Desktop saying what it is doing, so a working build
+# never looks like a dead one. (Clint, after the first live
+# build ran silently: "this step should be visible so we know
+# its working", 2026-12-26.)
+if [ -f /opt/trinity/trinity.conf ]; then
+  # shellcheck disable=SC1091
+  . /opt/trinity/trinity.conf
+fi
+NOTE_USER="${TRINITY_USER:-}"
+if [ -n "$NOTE_USER" ]; then
+  REAL_USER=$(getent passwd | awk -F: -v u="$NOTE_USER" 'tolower($1) == tolower(u) {print $1; exit}')
+  [ -n "$REAL_USER" ] && NOTE_USER="$REAL_USER"
+fi
+[ -n "$NOTE_USER" ] || NOTE_USER=$(awk -F: '$3>=1000 && $3<60000 {print $1; exit}' /etc/passwd)
+note() {
+  local home_dir
+  home_dir=$(getent passwd "$NOTE_USER" | cut -d: -f6)
+  [ -n "$home_dir" ] || return 0
+  mkdir -p "$home_dir/Desktop" 2>/dev/null || return 0
+  {
+    echo "TRINITY LINUX - build status  ($(date))"
+    echo
+    echo "$1"
+    echo
+    echo "When the builder takes over, this file becomes the"
+    echo "layer-by-layer build report. Full build log:"
+    echo "/var/log/trinity-provision.log"
+  } > "$home_dir/Desktop/TRINITY-STATUS.txt" 2>/dev/null
+  chown "$NOTE_USER":"$NOTE_USER" "$home_dir/Desktop/TRINITY-STATUS.txt" 2>/dev/null
+  return 0
+}
+
+note "Trinity build: STARTING - waiting for the network, then downloading the builder."
 say "waiting for network..."
 ok=0
 for i in $(seq 1 36); do
   curl -fsI --max-time 5 https://github.com >/dev/null 2>&1 && { ok=1; break; }
   sleep 5
 done
-[ "$ok" = 1 ] || { say "no network yet - will retry next boot"; exit 0; }
+[ "$ok" = 1 ] || { note "Trinity build: WAITING FOR NETWORK. Connect Wi-Fi or Ethernet, then REBOOT - the build starts by itself on the next boot."; say "no network yet - will retry next boot"; exit 0; }
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y || say "apt update hiccup - continuing"
@@ -37,6 +72,8 @@ SRC=/opt/trinity/src
 # Stage the runtime files out of the repo checkout.
 mkdir -p /opt/trinity/branding /opt/trinity/payload
 cp "$SRC/provision/provision.sh" /opt/trinity/provision.sh
+cp "$SRC/provision/trinity-watch.sh" /usr/local/bin/trinity-watch
+chmod +x /usr/local/bin/trinity-watch
 cp "$SRC/provision/trinity-provision.service" /etc/systemd/system/trinity-provision.service
 cp "$SRC/VERSION" /opt/trinity/VERSION
 cp "$SRC/update/trinity-update.sh" /opt/trinity/update.sh
@@ -62,9 +99,27 @@ if [ ! -f /opt/trinity/trinity.conf ]; then
   } > /opt/trinity/trinity.conf
 fi
 
+# Plant the login watcher: while the build runs, every
+# graphical login opens a terminal showing the live build log.
+# The provisioner removes it when the build completes.
+WATCH_HOME=$(getent passwd "$NOTE_USER" | cut -d: -f6)
+if [ -n "$WATCH_HOME" ]; then
+  mkdir -p "$WATCH_HOME/.config/autostart"
+  cat > "$WATCH_HOME/.config/autostart/trinity-build-watch.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Trinity build progress
+Exec=/usr/local/bin/trinity-watch
+NoDisplay=true
+Comment=Shows the Trinity build log at login while the build runs
+EOF
+  chown -R "$NOTE_USER":"$NOTE_USER" "$WATCH_HOME/.config/autostart" 2>/dev/null
+fi
+
 systemctl daemon-reload
 systemctl enable trinity-provision.service
 touch /opt/trinity/SEEDED
 systemctl disable trinity-seed.service 2>/dev/null
+note "Trinity build: the builder has started. A terminal opens on this desktop at each login showing the live build log until the build is finished - this file becomes the layer-by-layer report."
 say "seeded. Starting the provisioner - Trinity builds itself from here."
 systemctl start trinity-provision.service
