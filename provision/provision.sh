@@ -358,7 +358,11 @@ layer_models() {
   # resize themselves. The installer left ~134G of the VG free for
   # exactly this. (Plain ext4 partitions could NOT do this.)
   if ! lvs trinity/pool >/dev/null 2>&1; then
-    lvcreate -y -L 120G -T trinity/pool || warn "thin pool create failed"
+    # Pool takes 90% of whatever the VG has free - ~120G on the
+    # 256G disk, ~750G on a 1T disk. Bigger drive, same recipe.
+    FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity 2>/dev/null | tr -d ' ')
+    POOLG=$(python3 -c "print(max(20, int(float('${FREE:-134}') * 0.9)))" 2>/dev/null || echo 120)
+    lvcreate -y -L "${POOLG}G" -T trinity/pool || warn "thin pool create failed"
   fi
   sed -i 's/^[[:space:]#]*thin_pool_autoextend_threshold.*/	thin_pool_autoextend_threshold = 70/' /etc/lvm/lvm.conf 2>/dev/null
   sed -i 's/^[[:space:]#]*thin_pool_autoextend_percent.*/	thin_pool_autoextend_percent = 20/' /etc/lvm/lvm.conf 2>/dev/null

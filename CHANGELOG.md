@@ -39,7 +39,9 @@
   run one command, and it is wiped and folded into the LVM volume
   group; the thin pool extends into it, so every /trinity partition
   gains the room with no path changes. (The 256 GB internal disk is
-  a starter; models + music outgrow it by design.)
+  a starter; models + music outgrow it by design.) The pool likewise
+  sizes itself to 90% of free VG space at build time, so swapping
+  in a bigger internal drive changes nothing in the recipe.
 - Music gets its own thin volume (Clint): /trinity/music, 100 GB
   virtual - ONE music source for every system. ~/Music symlinks to
   it, so every app's default library is the same folder, and the
