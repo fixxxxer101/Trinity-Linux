@@ -9,6 +9,8 @@
   sdr, maker, dev, media, ai, rf, remote, branding), each stamped only after
   its own verification passes; the flow resumes at the first unfinished step
   after any interruption.
+- Media layer includes GIMP (Clint's image editor from his Windows work)
+  alongside Audacity, Blender, ffmpeg, OBS Studio and VLC.
 - AI core: Ollama from its GitHub release, Qwen models sized to installed
   RAM (7B coder tier at 8 GB, 14B tier at 16 GB), claude-code-router reroutes
   Claude-shaped traffic to the local models, Open WebUI chat front-end,

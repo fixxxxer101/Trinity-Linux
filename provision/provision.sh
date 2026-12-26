@@ -156,8 +156,8 @@ layer_dev() {
 
 # ---------- Layer: media (audio edit / Blender video) ----------
 layer_media() {
-  aptins audacity blender ffmpeg obs-studio vlc
-  check audacity blender ffmpeg obs-studio
+  aptins audacity blender gimp ffmpeg obs-studio vlc
+  check audacity blender gimp ffmpeg obs-studio
 }
 
 run_layer tuning   layer_tuning
