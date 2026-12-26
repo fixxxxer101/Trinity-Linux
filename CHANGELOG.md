@@ -74,6 +74,12 @@
   Terminal fix: Kali's XFCE ships QTerminal, not
   xfce4-terminal - the build watcher now detects whichever
   terminal the system actually has instead of naming one.
+  The hand-made build control (stop / resume / watch menu)
+  Clint had built by hand on the first live box is now a
+  repo pull: the seed installs the menu to
+  /usr/local/bin/trinity-build-menu and the provisioner
+  plants its "Trinity Build" Desktop launcher at run start,
+  removing it when the build completes.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

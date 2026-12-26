@@ -82,6 +82,10 @@ mkdir -p /opt/trinity/branding /opt/trinity/payload
 cp "$SRC/provision/provision.sh" /opt/trinity/provision.sh
 cp "$SRC/provision/trinity-watch.sh" /usr/local/bin/trinity-watch
 chmod +x /usr/local/bin/trinity-watch
+# The build control menu (stop / resume / watch). The
+# provisioner plants its Desktop launcher.
+cp "$SRC/provision/trinity-build-menu.sh" /usr/local/bin/trinity-build-menu
+chmod +x /usr/local/bin/trinity-build-menu
 cp "$SRC/provision/trinity-provision.service" /etc/systemd/system/trinity-provision.service
 cp "$SRC/VERSION" /opt/trinity/VERSION
 cp "$SRC/update/trinity-update.sh" /opt/trinity/update.sh

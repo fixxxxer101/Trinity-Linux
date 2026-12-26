@@ -89,6 +89,33 @@ write_status_note() {
   return 0
 }
 
+# The "Trinity Build" Desktop launcher: stop / resume / watch
+# the build from one icon. Planted at run start; removed when
+# the build completes (there is no build left to control).
+# Terminal is detected, never named - Kali ships QTerminal.
+plant_build_shortcut() {
+  local t term_app=""
+  for t in qterminal xfce4-terminal gnome-terminal xterm; do
+    command -v "$t" >/dev/null 2>&1 && { term_app="$t"; break; }
+  done
+  [ -n "$term_app" ] || return 0
+  [ -x /usr/local/bin/trinity-build-menu ] || return 0
+  mkdir -p "$USER_HOME/Desktop" 2>/dev/null || return 0
+  {
+    echo "[Desktop Entry]"
+    echo "Type=Application"
+    echo "Name=Trinity Build"
+    echo "Comment=Stop or resume the Trinity build"
+    echo "Exec=$term_app -e \"bash /usr/local/bin/trinity-build-menu\""
+    echo "Icon=system-run"
+    echo "Terminal=false"
+    echo "Categories=System;"
+  } > "$USER_HOME/Desktop/Trinity Build.desktop"
+  chmod +x "$USER_HOME/Desktop/Trinity Build.desktop" 2>/dev/null
+  chown "$USER_NAME":"$USER_NAME" "$USER_HOME/Desktop/Trinity Build.desktop" 2>/dev/null
+  return 0
+}
+
 say "=================================================="
 say " TRINITY LINUX provisioner - $(date)"
 say " user=$USER_NAME home=$USER_HOME"
@@ -385,6 +412,7 @@ SBEOF
 }
 
 write_status_note
+plant_build_shortcut
 
 run_layer tuning   layer_tuning
 run_layer base     layer_base
@@ -1287,6 +1315,7 @@ touch "$STAMP"
 # watcher the seed planted (it would remove itself at the
 # next login anyway, but done means done).
 rm -f "$USER_HOME/.config/autostart/trinity-build-watch.desktop"
+rm -f "$USER_HOME/Desktop/Trinity Build.desktop"
 systemctl disable trinity-provision.service 2>/dev/null
 say "Every layer stamped. Provisioning complete - rebooting into Trinity Linux."
 sync
