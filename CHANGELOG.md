@@ -44,6 +44,13 @@
 - Image generation layer: ComfyUI server (ready to use, SD 1.5
   checkpoint staged into the shared folder) + kohya sd-scripts for
   LoRA training; CPU mode on this laptop (no CUDA) - works, not fast.
+- Radio layer: a private station. Icecast2 server (the open server
+  that does the SHOUTcast job; the real DNAS is proprietary and
+  directory-centric) with the public directory OFF and generated
+  source/admin passwords kept in /opt/trinity/radio-passwords.txt.
+  Broadcast interfaces: BUTT (best-effort from its GitHub releases)
+  and Mixxx (repo package - DJ decks + native broadcast). Feed the
+  encoder from the Mix Bus and the whole virtual mixer is the station.
 - Virtual mixer (grew out of the virtual cable ask): four permanent
   PipeWire channels (Cable - Browser / Game / Apps / Soundboard) plus
   a duplex Trinity Mix Bus. Every channel gets an A loopback feed

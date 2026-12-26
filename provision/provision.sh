@@ -690,8 +690,95 @@ run_layer ai layer_ai
 run_layer control layer_control
 run_layer imagegen layer_imagegen
 run_layer rf layer_rf
+run_layer radio layer_radio
 
 # ---------- Layer: remote (Tailscale + RustDesk + SSH) ----------
+layer_radio() {
+  # Private radio station. The server is Icecast2: the open server
+  # that does the SHOUTcast job and talks to every SHOUTcast/Icecast
+  # broadcast tool (the real SHOUTcast DNAS is proprietary and built
+  # around its public directory - wrong fit for a private station).
+  # Directory listing is OFF; broadcasting is password-gated.
+  aptins icecast2 mixxx
+  if [ ! -f /opt/trinity/radio-passwords.txt ]; then
+    SRC_PW=$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 16)
+    ADM_PW=$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 16)
+    printf 'Trinity Radio passwords (generated at build time)\nsource-password: %s\nadmin-password: %s\n' \
+      "$SRC_PW" "$ADM_PW" > /opt/trinity/radio-passwords.txt
+    chmod 600 /opt/trinity/radio-passwords.txt
+  fi
+  SRC_PW=$(grep '^source-password:' /opt/trinity/radio-passwords.txt | awk '{print $2}')
+  ADM_PW=$(grep '^admin-password:' /opt/trinity/radio-passwords.txt | awk '{print $2}')
+  cat > /etc/icecast2/icecast.xml <<XEOF
+<icecast>
+  <location>Trinity</location>
+  <admin>trinity@localhost</admin>
+  <limits>
+    <clients>100</clients>
+    <sources>2</sources>
+    <queue-size>524288</queue-size>
+    <client-timeout>30</client-timeout>
+    <header-timeout>15</header-timeout>
+    <source-timeout>10</source-timeout>
+  </limits>
+  <authentication>
+    <source-password>$SRC_PW</source-password>
+    <relay-user>relay</relay-user>
+    <relay-password>$SRC_PW</relay-password>
+    <admin-user>admin</admin-user>
+    <admin-password>$ADM_PW</admin-password>
+  </authentication>
+  <hostname>localhost</hostname>
+  <listen-socket>
+    <port>8000</port>
+  </listen-socket>
+  <mount type="normal">
+    <mount-name>/stream</mount-name>
+    <public>0</public>
+  </mount>
+  <fileserve>1</fileserve>
+  <paths>
+    <basedir>/usr/share/icecast2</basedir>
+    <logdir>/var/log/icecast2</logdir>
+    <webroot>/usr/share/icecast2/web</webroot>
+    <adminroot>/usr/share/icecast2/admin</adminroot>
+    <alias source="/" dest="/status.xsl"/>
+  </paths>
+  <logging>
+    <accesslog>access.log</accesslog>
+    <errorlog>error.log</errorlog>
+    <loglevel>3</loglevel>
+  </logging>
+  <security>
+    <chroot>0</chroot>
+    <changeowner>
+      <user>icecast2</user>
+      <group>icecast</group>
+    </changeowner>
+  </security>
+</icecast>
+XEOF
+  [ -f /etc/default/icecast2 ] && sed -i 's/^ENABLE=.*/ENABLE=true/' /etc/default/icecast2
+  systemctl enable icecast2 2>/dev/null
+  systemctl restart icecast2 2>/dev/null || systemctl start icecast2 2>/dev/null \
+    || warn "icecast2 did not start"
+  # BUTT (broadcast using this tool) - the classic live-broadcast
+  # interface: big start/stop button, VU meters, records while it
+  # streams. Best-effort from its GitHub releases; Mixxx (above) is
+  # the always-installed DJ + broadcast interface.
+  BUTT_REL=$(curl -fsSL "https://api.github.com/repos/danielnoethen/butt/releases/latest" 2>/dev/null)
+  BUTT_DEB=$(echo "$BUTT_REL" | grep -o '"browser_download_url": *"[^"]*\.deb"' | head -1 | cut -d'"' -f4)
+  if [ -n "$BUTT_DEB" ]; then
+    if curl -fsSL -o /tmp/butt.deb "$BUTT_DEB"; then
+      dpkg -i /tmp/butt.deb >/dev/null 2>&1 || apt-get install -y -f >/dev/null 2>&1 \
+        || warn "BUTT package did not install"
+    fi
+  else
+    warn "BUTT release not found (Mixxx still broadcasts)"
+  fi
+  check icecast2 mixxx
+}
+
 layer_remote() {
   curl -fsSL https://tailscale.com/install.sh | sh || warn "tailscale install failed"
   systemctl enable --now tailscaled 2>/dev/null
@@ -830,7 +917,7 @@ run_layer branding layer_branding
 # ============================================================
 #  FLOW CONTROL - is every step stamped?
 # ============================================================
-ALL_LAYERS="tuning base models security sdr maker dev media ai control imagegen rf remote branding"
+ALL_LAYERS="tuning base models security sdr maker dev media ai control imagegen rf radio remote branding"
 MISSING=""
 for l in $ALL_LAYERS; do [ -f "$STATE/$l.done" ] || MISSING="$MISSING $l"; done
 
@@ -873,6 +960,12 @@ mkdir -p "$USER_HOME/Desktop"
     echo "  Levels + mutes per feed: pavucontrol. Routing: qpwgraph."
     echo "  Soundboard: Soundux - output to Cable-Soundboard, clips in"
     echo "  ~/Soundboard. Headphones on when the mic feed is open."
+    echo "Radio: your private station is at http://this-machine:8000/stream"
+    echo "  (admin: http://localhost:8000/admin). Passwords are in"
+    echo "  /opt/trinity/radio-passwords.txt. Go live with BUTT or Mixxx:"
+    echo "  type Icecast, server localhost port 8000, mount /stream,"
+    echo "  password = the source password. Feed BUTT from the Mix Bus"
+    echo "  and the whole mixer - mic, browser, soundboard - is the station."
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Partitions (LVM thin - they grow as they fill): /trinity/models 150G,"
     echo "  memory 20G, skills 20G, databases 30G, knowledge 60G virtual."
