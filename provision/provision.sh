@@ -231,26 +231,109 @@ layer_media() {
     curl -fsSL "$PA_DRV" | tar -xz -C /opt/trinity/apps/pipeasio 2>/dev/null \
       || warn "PipeASIO driver tarball failed"
   fi
-  # Virtual audio cable (the VB-Cable equivalent, native PipeWire):
-  # a PERMANENT duplex device - any app plays INTO it, any other app
-  # records FROM it. Browser -> cable -> FL Studio, OBS, Audacity,
-  # anything. Routing is drag-and-drop in the qpwgraph patchbay.
+  # Virtual MIXER (the Voicemeeter pattern, native PipeWire): four
+  # app channels + a Mix Bus, all permanent devices. Each app points
+  # at its own channel; every channel gets two loopback feeds, each
+  # its own node with its own level + mute:
+  #   A feed -> his ears (the default output)
+  #   B feed -> the Mix Bus (what OBS / FL / Discord record)
+  # The mic gets a B feed too. Levels/mutes live in pavucontrol,
+  # routing in the qpwgraph patchbay. Soundux is the soundboard,
+  # aimed at its own channel.
   aptins qpwgraph pavucontrol
   mkdir -p /etc/pipewire/pipewire.conf.d
   cat > /etc/pipewire/pipewire.conf.d/99-trinity-cable.conf <<'VCEOF'
-# Trinity Virtual Cable - permanent virtual audio cable (duplex).
+# Trinity virtual mixer: four app channels + the Mix Bus.
 context.objects = [
   { factory = adapter
     args = {
       factory.name = support.null-audio-sink
-      node.name = "trinity-cable"
-      node.description = "Trinity Virtual Cable"
+      node.name = "trinity-ch-browser"
+      node.description = "Cable - Browser"
+      media.class = Audio/Sink
+      audio.position = [ FL FR ]
+    }
+  }
+  { factory = adapter
+    args = {
+      factory.name = support.null-audio-sink
+      node.name = "trinity-ch-game"
+      node.description = "Cable - Game"
+      media.class = Audio/Sink
+      audio.position = [ FL FR ]
+    }
+  }
+  { factory = adapter
+    args = {
+      factory.name = support.null-audio-sink
+      node.name = "trinity-ch-apps"
+      node.description = "Cable - Apps"
+      media.class = Audio/Sink
+      audio.position = [ FL FR ]
+    }
+  }
+  { factory = adapter
+    args = {
+      factory.name = support.null-audio-sink
+      node.name = "trinity-ch-soundboard"
+      node.description = "Cable - Soundboard"
+      media.class = Audio/Sink
+      audio.position = [ FL FR ]
+    }
+  }
+  { factory = adapter
+    args = {
+      factory.name = support.null-audio-sink
+      node.name = "trinity-mix"
+      node.description = "Trinity Mix Bus"
       media.class = Audio/Duplex
       audio.position = [ FL FR ]
     }
   }
 ]
 VCEOF
+  cat > /usr/local/bin/trinity-mix-loops <<'LBEOF'
+#!/bin/bash
+# Trinity virtual mixer feeds. A = his ears, B = the Mix Bus.
+sleep 3
+EARS=$(pactl get-default-sink 2>/dev/null)
+for ch in browser game apps soundboard; do
+  if [ -n "$EARS" ]; then
+    pw-loopback -C "trinity-ch-$ch" -P "$EARS" \
+      --capture-props "{ node.description = \"Mix A $ch - ears\" }" &
+  fi
+  pw-loopback -C "trinity-ch-$ch" -P "trinity-mix" \
+    --capture-props "{ node.description = \"Mix B $ch - bus\" }" &
+done
+pw-loopback -P "trinity-mix" \
+  --capture-props "{ node.description = \"Mix B mic - bus\" }" &
+wait
+LBEOF
+  chmod +x /usr/local/bin/trinity-mix-loops
+  cat > /etc/systemd/user/trinity-mix.service <<'USEOF'
+[Unit]
+Description=Trinity virtual mixer feeds
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+ExecStart=/usr/local/bin/trinity-mix-loops
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+USEOF
+  systemctl --global enable trinity-mix.service 2>/dev/null || true
+  flatpak install -y --noninteractive flathub io.github.Soundux \
+    || warn "Soundux soundboard install failed (get it from Flathub later)"
+  mkdir -p "$USER_HOME/Soundboard"
+  cat > "$USER_HOME/Soundboard/README.txt" <<'SBEOF'
+Drop sound clips in this folder, add the folder as a tab in Soundux,
+and set Soundux's output to "Cable - Soundboard" so clips land on
+their own mixer channel with their own level and mute.
+SBEOF
+  chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/Soundboard"
   check audacity blender gimp ffmpeg obs-studio flatpak pipewire qpwgraph
 }
 
@@ -783,9 +866,13 @@ mkdir -p "$USER_HOME/Desktop"
     echo "     bridge, one hop, low latency."
     echo "  3. In FL: Options > Audio settings > Device = PipeASIO,"
     echo "     sample rate 48000, and turn OFF 'Mix in buffer switch'."
-    echo "Virtual cable: 'Trinity Virtual Cable' is a permanent device in"
-    echo "  every app - play the browser (or anything) INTO it, record FROM"
-    echo "  it in FL, Audacity or OBS. Patch connections in qpwgraph."
+    echo "Virtual mixer: channels Cable-Browser / -Game / -Apps / -Soundboard."
+    echo "  Point each app at its channel. Every channel has an A feed (your"
+    echo "  ears) and a B feed (the Trinity Mix Bus); your mic has a B feed."
+    echo "  OBS / FL / Discord record the 'Trinity Mix Bus' device."
+    echo "  Levels + mutes per feed: pavucontrol. Routing: qpwgraph."
+    echo "  Soundboard: Soundux - output to Cable-Soundboard, clips in"
+    echo "  ~/Soundboard. Headphones on when the mic feed is open."
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Partitions (LVM thin - they grow as they fill): /trinity/models 150G,"
     echo "  memory 20G, skills 20G, databases 30G, knowledge 60G virtual."
