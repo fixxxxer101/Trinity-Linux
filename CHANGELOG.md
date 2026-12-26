@@ -44,12 +44,13 @@
   via pkgsel/include kali-desktop-xfce.
   Stick builder rework (Clint's design): the Kali ISO is now
   unpacked ONCE into a folder beside the ISO on the PC and
-  kept there; Trinity's files are laid into that tree, and the
-  tree is what goes to the card. A card that already carries
-  a Trinity stick is refreshed in place - only changed files
-  are copied, no format, no full ISO copy - so picking up a
-  small fix no longer costs the whole copy again. The tree
-  re-unpacks only when the ISO itself changes (stamped).
+  kept there - the unpack never has to happen again. Each
+  build formats the card, copies the full Kali install from
+  that kept unpack, then lays the Trinity parts on top, fresh,
+  like the original plan: the Kali base never changes, the
+  Trinity parts change all the time, so they are applied last,
+  every run. The unpack re-happens only if the ISO itself
+  changes (the tree is stamped against it).
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first

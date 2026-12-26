@@ -1,14 +1,14 @@
 # ============================================================
 #  TRINITY LINUX - USB stick builder (called by MAKE-USB.bat)
 #  Asks a few questions, downloads the stock Kali ISO, and
-#  unpacks it ONCE into a folder next to the ISO on this PC.
-#  Trinity's files (boot overlay, generated preseed + config,
-#  seed, payload from beside MAKE-USB.bat) are laid into that
-#  unpacked tree, and the tree is copied to the card. A card
-#  that already carries a Trinity stick is only REFRESHED -
-#  changed files copied, no format, no full copy - so fixing
-#  a small thing never costs the whole ISO copy again.
-#  The stick it makes installs Trinity by itself.
+#  unpacks it ONCE into a folder next to the ISO on this PC -
+#  the unpack is kept, so it never has to happen again. Each
+#  build formats the card, copies the full Kali install from
+#  that unpack, and then lays the Trinity parts on top, fresh,
+#  like the original plan: the Kali base never changes, the
+#  Trinity parts change all the time, so they are applied
+#  last, every run. The stick it makes installs Trinity by
+#  itself.
 # ============================================================
 param([string]$KitDir = "")
 $ErrorActionPreference = 'Stop'
@@ -89,11 +89,11 @@ if (Test-Path $isoPath) {
 }
 
 # --- unpack the ISO ONCE, into a folder beside it -------------------
-# The stock Kali tree does not change between builds, so it is
-# unpacked a single time and kept on this PC. Trinity's files
-# are laid into the tree (next section) and the tree is what
-# goes to the card - so a rebuild after a small fix only moves
-# the files that changed. (Clint's design, 2026-12-26.)
+# The stock Kali tree never changes and nothing Trinity ever
+# goes into it: it is unpacked a single time and kept on this
+# PC, stamped against the ISO it came from. It only unpacks
+# again if the ISO itself changes (a new Kali release).
+# (Clint's design, 2026-12-26.)
 $Tree = Join-Path $env:TEMP 'kali-unpacked'
 $isoItem = Get-Item $isoPath
 $stampText = "$isoName|$($isoItem.Length)|$($isoItem.LastWriteTimeUtc.Ticks)"
@@ -111,9 +111,8 @@ if ($treeOk) {
     $img = Mount-DiskImage -ImagePath $isoPath -PassThru
     try {
         $src = "$(($img | Get-Volume).DriveLetter):\"
-        # /COPY:DT = data + timestamps, NOT attributes: files off
-        # an ISO arrive read-only, and the tree must stay writable
-        # so Trinity's files can be laid into it below.
+        # /COPY:DT = data + timestamps, NOT attributes, so the
+        # tree does not inherit the ISO's read-only flags.
         robocopy $src $Tree /E /COPY:DT /NFL /NDL /NJH /NJS | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "Unpacking the ISO failed (robocopy $LASTEXITCODE)." }
     } finally {
@@ -122,12 +121,42 @@ if ($treeOk) {
     [IO.File]::WriteAllText($stampPath, $stampText)
 }
 
-# --- Trinity overlay (laid into the unpacked tree) --------------------
+# --- pick the stick -------------------------------------------------
+$usb = Get-Disk | Where-Object { $_.BusType -eq 'USB' }
+if (-not $usb) { throw "No USB disk found. Plug the stick in and run again." }
+Write-Host ""
+Write-Host "USB disks found:"
+$usb | ForEach-Object { Write-Host ("  Disk {0}  {1}  {2} GB" -f $_.Number, $_.FriendlyName, [math]::Round($_.Size / 1GB, 1)) }
+$num = Read-Host "Type the disk NUMBER to wipe and build on"
+$disk = $usb | Where-Object { $_.Number -eq [int]$num }
+if (-not $disk) { throw "That number is not one of the USB disks listed." }
+$sure = Read-Host ("About to WIPE Disk {0} ({1}). Type YES to continue" -f $disk.Number, $disk.FriendlyName)
+if ($sure -ne 'YES') { throw "Aborted - nothing was touched." }
+
+# --- format the card + copy the full Kali install --------------------
+Write-Host "Formatting Disk $($disk.Number)..."
+try { Clear-Disk -Number $disk.Number -RemoveData -Confirm:$false }
+catch { Write-Host "Clear-Disk note: $($_.Exception.Message)" }
+# Clear-Disk empties the disk but leaves it initialized, so only
+# initialize when the disk is actually RAW. (First live run found
+# this the hard way on a card Clint had just formatted by hand.)
+if ((Get-Disk -Number $disk.Number).PartitionStyle -eq 'RAW') {
+    Initialize-Disk -Number $disk.Number -PartitionStyle MBR
+}
+$part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -IsActive -AssignDriveLetter
+Format-Volume -Partition $part -FileSystem FAT32 -NewFileSystemLabel 'TRINITY' -Confirm:$false | Out-Null
+$drive = "$($part.DriveLetter):\"
+
+Write-Host "Copying the full Kali install to the stick (several minutes)..."
+robocopy $Tree $drive /E /NFL /NDL /NJH /NJS | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "Copying Kali to the stick failed (robocopy $LASTEXITCODE)." }
+
+# --- Trinity overlay (on the card, after Kali, like the original) ----
 Write-Host "Laying down the Trinity files..."
-Copy-Item (Join-Path $Root 'boot\grub\grub.cfg') (Join-Path $Tree 'boot\grub\grub.cfg') -Force
-Copy-Item (Join-Path $Root 'boot\isolinux\isolinux.cfg') (Join-Path $Tree 'isolinux\isolinux.cfg') -Force
+Copy-Item (Join-Path $Root 'boot\grub\grub.cfg') (Join-Path $drive 'boot\grub\grub.cfg') -Force
+Copy-Item (Join-Path $Root 'boot\isolinux\isolinux.cfg') (Join-Path $drive 'isolinux\isolinux.cfg') -Force
 $b64 = (Get-Content (Join-Path $Root 'branding\splash.png.b64') -Raw).Trim()
-Write-Generated (Join-Path $Tree 'isolinux\splash.png') ([Convert]::FromBase64String($b64))
+Write-Generated (Join-Path $drive 'isolinux\splash.png') ([Convert]::FromBase64String($b64))
 
 $utf8 = New-Object Text.UTF8Encoding $false
 $preseed = Get-Content (Join-Path $Root 'preseed\preseed.cfg') -Raw
@@ -146,15 +175,12 @@ if ($WifiSsid) {
     $lines = $preseed -split "`r?`n" | Where-Object { $_ -notmatch 'netcfg/wireless' }
     $preseed = ($lines -join "`n") + "`nd-i netcfg/enable boolean false`n"
 }
-Write-Generated (Join-Path $Tree 'preseed.cfg') ($utf8.GetBytes($preseed))
+Write-Generated (Join-Path $drive 'preseed.cfg') ($utf8.GetBytes($preseed))
 
-$triDir = Join-Path $Tree 'trinity'
+$triDir = Join-Path $drive 'trinity'
 $payDir = Join-Path $triDir 'payload'
 New-Item $triDir -ItemType Directory -Force | Out-Null
 New-Item $payDir -ItemType Directory -Force | Out-Null
-# The payload is rebuilt from scratch each run, so a file Clint
-# removed from beside MAKE-USB.bat does not linger in the tree.
-Remove-Item (Join-Path $payDir '*') -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $Root 'seed\trinity-seed.sh') (Join-Path $triDir 'seed.sh') -Force
 Copy-Item (Join-Path $Root 'seed\trinity-seed.service') (Join-Path $triDir 'trinity-seed.service') -Force
 Copy-Item (Join-Path $Root 'payload\README.txt') (Join-Path $payDir 'README.txt') -Force
@@ -173,54 +199,6 @@ TRINITY_TAILSCALE_KEY="$TsKey"
 TRINITY_TIMEZONE="$Timezone"
 "@
 Write-Generated (Join-Path $triDir 'trinity.conf') ($utf8.GetBytes($conf))
-
-# --- pick the card + put the tree on it -------------------------------
-$usb = Get-Disk | Where-Object { $_.BusType -eq 'USB' }
-if (-not $usb) { throw "No USB disk found. Plug the stick in and run again." }
-Write-Host ""
-Write-Host "USB disks found:"
-$usb | ForEach-Object { Write-Host ("  Disk {0}  {1}  {2} GB" -f $_.Number, $_.FriendlyName, [math]::Round($_.Size / 1GB, 1)) }
-$num = Read-Host "Type the disk NUMBER to build on"
-$disk = $usb | Where-Object { $_.Number -eq [int]$num }
-if (-not $disk) { throw "That number is not one of the USB disks listed." }
-
-# A card that already carries a Trinity stick gets a REFRESH:
-# the tree is mirrored onto it and only changed files move -
-# no format, no full copy. Anything else gets the full build.
-$drive = $null
-Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue |
-    Where-Object { $_.DriveLetter } | ForEach-Object {
-        $dl = "$($_.DriveLetter):\"
-        if ((Test-Path (Join-Path $dl '.disk\info')) -and (Test-Path (Join-Path $dl 'trinity\trinity.conf'))) { $drive = $dl }
-    }
-if ($drive) {
-    $sure = Read-Host ("Disk {0} ({1}) already carries a Trinity stick. Type YES to refresh it (only changed files are copied)" -f $disk.Number, $disk.FriendlyName)
-    if ($sure -ne 'YES') { throw "Aborted - nothing was touched." }
-    # Files from the old ISO-copy builds sit on the card
-    # read-only; clear that so the mirror can overwrite them.
-    try { & attrib -R (Join-Path $drive '*') /S /D 2>$null | Out-Null } catch {}
-    Write-Host "Refreshing the stick - copying only what changed..."
-    robocopy $Tree $drive /MIR /FFT /XD 'System Volume Information' '$RECYCLE.BIN' /NFL /NDL /NJH /NJS | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "Refreshing the stick failed (robocopy $LASTEXITCODE)." }
-} else {
-    $sure = Read-Host ("About to WIPE Disk {0} ({1}). Type YES to continue" -f $disk.Number, $disk.FriendlyName)
-    if ($sure -ne 'YES') { throw "Aborted - nothing was touched." }
-    Write-Host "Formatting Disk $($disk.Number)..."
-    try { Clear-Disk -Number $disk.Number -RemoveData -Confirm:$false }
-    catch { Write-Host "Clear-Disk note: $($_.Exception.Message)" }
-    # Clear-Disk empties the disk but leaves it initialized, so only
-    # initialize when the disk is actually RAW. (First live run found
-    # this the hard way on a card Clint had just formatted by hand.)
-    if ((Get-Disk -Number $disk.Number).PartitionStyle -eq 'RAW') {
-        Initialize-Disk -Number $disk.Number -PartitionStyle MBR
-    }
-    $part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -IsActive -AssignDriveLetter
-    Format-Volume -Partition $part -FileSystem FAT32 -NewFileSystemLabel 'TRINITY' -Confirm:$false | Out-Null
-    $drive = "$($part.DriveLetter):\"
-    Write-Host "Copying the Trinity tree to the stick (several minutes)..."
-    robocopy $Tree $drive /E /FFT /XD 'System Volume Information' '$RECYCLE.BIN' /NFL /NDL /NJH /NJS | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "Copying the tree to the stick failed (robocopy $LASTEXITCODE)." }
-}
 
 # --- verify the stick ---------------------------------------------------
 $missing = @()
