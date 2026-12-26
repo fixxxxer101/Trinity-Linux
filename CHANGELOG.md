@@ -20,6 +20,12 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- The builder now PINS that source itself at the start of
+  every run (rewrites the file if it differs, refreshes the
+  index at once) - so a GitHub pull through the updater
+  carries the mirror fix with it; no separate manual swap
+  on the box. (Clint's terms for the night: the next
+  command he runs has the pull in it, or it doesn't run.)
 - The apt source the self-heal writes is now kali.download
   (Kali's own CDN mirror), not the http.kali.org redirector:
   the redirector kept landing the first box on a stale

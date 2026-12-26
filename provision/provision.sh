@@ -156,11 +156,19 @@ record network "PASS"
 # "you don't have any APT data sources configured"). Ensure the
 # standard Kali repo exists before anything in this build uses
 # apt. Idempotent, runs every run, harms nothing if present.
-if ! grep -rqs "kali-rolling" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
-  say "No Kali apt source found (offline install) - writing the standard one"
-  printf 'deb http://kali.download/kali kali-rolling main contrib non-free non-free-firmware\n' \
-    > /etc/apt/sources.list.d/kali.list
-  apt-get update -y || warn "apt-get update after writing the Kali source returned $?"
+# The Trinity apt source is AUTHORITATIVE: this file is
+# (re)pinned to Kali's own CDN mirror on any run where it
+# differs, and the index refreshes immediately so THIS run
+# installs from the good mirror. (First build: the offline
+# install left no source at all; second lesson: the
+# redirector's community-mirror pick had no candidate for
+# mixxx/icecast2/obs-studio - a stale mirror quietly
+# starving three layers while the mainstream installed.)
+KALI_LINE='deb http://kali.download/kali kali-rolling main contrib non-free non-free-firmware'
+if [ "$(cat /etc/apt/sources.list.d/kali.list 2>/dev/null)" != "$KALI_LINE" ]; then
+  say "Pinning the Kali apt source to kali.download (Kali's CDN mirror)"
+  printf '%s\n' "$KALI_LINE" > /etc/apt/sources.list.d/kali.list
+  apt-get update -y || warn "apt-get update after pinning the Kali source returned $?"
 fi
 
 # ---------- Layer: tuning ----------
