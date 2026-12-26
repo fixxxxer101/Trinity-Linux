@@ -27,6 +27,12 @@
   host names - the uppercase "Gh0st" login was a coin flip on
   whether the installer and the provisioner would agree about
   the account, and the flip is no longer Clint's problem.
+  Fourth live run: the partition recipe executed cleanly (the
+  LVM layout is proven on hardware) but partman stopped on its
+  no-swap warning - the layout deliberately has no disk swap
+  (zram covers it), and that check has its own preseed key.
+  Added partman-basicfilesystems/no_swap=false ("do not return
+  to the menu, proceed without swap") to the preseed.
 
 - Architecture: bootable USB (stock Kali ISO + Trinity overlay) installs Kali
   unattended via preseed, plants a seed; the seed pulls this repo on first
