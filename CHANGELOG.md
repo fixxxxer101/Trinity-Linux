@@ -17,6 +17,11 @@
   to his Image-Line account inside FL. The provisioner also stages the
   official FL installer in ~/Downloads during the build (via Image-Line's
   own redirect, verified pointing at flstudio_win64_26.2.3.5893.exe).
+- ASIO bridge: PipeASIO (ASIO -> PipeWire direct, no JACK layer) - the
+  provisioner installs the PipeWire stack, realtime audio limits, and
+  stages the checksum-verified PipeASIO manager + Debian driver from
+  the project's GitHub releases; registration into the FL bottle is a
+  one-time step after FL installs (steps written in the build report).
 - AI core: Ollama from its GitHub release, Qwen models sized to installed
   RAM (7B coder tier at 8 GB, 14B tier at 16 GB), claude-code-router reroutes
   Claude-shaped traffic to the local models, Open WebUI chat front-end,

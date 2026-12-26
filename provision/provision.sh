@@ -178,7 +178,40 @@ layer_media() {
       || warn "FL Studio installer download failed - get it from image-line.com"
   fi
   chown "$USER_NAME":"$USER_NAME" "$FL_EXE" 2>/dev/null
-  check audacity blender gimp ffmpeg obs-studio flatpak
+  # ASIO bridge: PipeASIO - an ASIO driver for Wine that talks DIRECTLY
+  # to PipeWire (one hop, no JACK detour, no libjack dependency).
+  # Verified upstream with FL Studio. Registration is per-prefix, so
+  # the manager + driver are staged here; Clint registers PipeASIO
+  # into the FL bottle once FL is installed (steps in the report).
+  aptins pipewire pipewire-pulse pipewire-jack wireplumber rtkit
+  usermod -aG audio "$USER_NAME" 2>/dev/null
+  printf '@audio   -  rtprio     95\n@audio   -  memlock    unlimited\n' \
+    > /etc/security/limits.d/99-trinity-audio.conf
+  say " PipeWire version: $(pipewire --version 2>/dev/null | tail -1) (PipeASIO wants 1.4.2+)"
+  PA_REL=$(curl -fsSL https://api.github.com/repos/M0n7y5/pipeasio/releases/latest 2>/dev/null)
+  PA_MGR=$(echo "$PA_REL" | grep -o '"browser_download_url": *"[^"]*pipeasio-manager-[^"]*-x86_64.AppImage"' | head -1 | cut -d'"' -f4)
+  if [ -n "$PA_MGR" ]; then
+    PA_T=$(mktemp -d)
+    if curl -fsSL -o "$PA_T/$(basename "$PA_MGR")" "$PA_MGR" \
+       && curl -fsSL -o "$PA_T/$(basename "$PA_MGR").sha256" "$PA_MGR.sha256"; then
+      if (cd "$PA_T" && sha256sum -c "$(basename "$PA_MGR").sha256" >/dev/null 2>&1); then
+        cp "$PA_T/$(basename "$PA_MGR")" /opt/trinity/apps/PipeASIO-Manager.AppImage
+        chmod +x /opt/trinity/apps/PipeASIO-Manager.AppImage
+      else
+        warn "PipeASIO manager checksum FAILED - not installed"
+      fi
+    else
+      warn "PipeASIO manager download failed"
+    fi
+    rm -rf "$PA_T"
+  fi
+  PA_DRV=$(echo "$PA_REL" | grep -o '"browser_download_url": *"[^"]*pipeasio-[^"]*-debian-x86_64.tar.gz"' | head -1 | cut -d'"' -f4)
+  if [ -n "$PA_DRV" ]; then
+    mkdir -p /opt/trinity/apps/pipeasio
+    curl -fsSL "$PA_DRV" | tar -xz -C /opt/trinity/apps/pipeasio 2>/dev/null \
+      || warn "PipeASIO driver tarball failed"
+  fi
+  check audacity blender gimp ffmpeg obs-studio flatpak pipewire
 }
 
 run_layer tuning   layer_tuning
@@ -485,10 +518,15 @@ mkdir -p "$USER_HOME/Desktop"
     echo "BUILD COMPLETE - every layer verified."
     echo "AI: Ollama on 127.0.0.1:11434 - router (Claude-shaped -> Qwen) on 127.0.0.1:3456"
     echo "Chat UI: http://localhost:3000 (Open WebUI, first visit = make your account)"
-    echo "FL Studio: no Linux version exists. Bottles (Wine) is installed and"
-    echo "  the official FL installer is staged in your Downloads - open"
-    echo "  Bottles, use a current runner (Wine 11.21+), run the installer"
-    echo "  inside the bottle, then sign in to Image-Line to activate."
+    echo "FL Studio + PipeASIO bridge (no Linux FL exists - Wine path):"
+    echo "  1. Bottles is installed and the official FL installer is staged"
+    echo "     in your Downloads. Current runner (Wine 11.21+), run the"
+    echo "     installer in the bottle, sign in to Image-Line to activate."
+    echo "  2. Open PipeASIO Manager (/opt/trinity/apps) and register"
+    echo "     PipeASIO into the FL bottle - that is the ASIO -> PipeWire"
+    echo "     bridge, one hop, low latency."
+    echo "  3. In FL: Options > Audio settings > Device = PipeASIO,"
+    echo "     sample rate 48000, and turn OFF 'Mix in buffer switch'."
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Updates: run  trinity-update  (Kali updates stay apt's job, as always)"
   else
