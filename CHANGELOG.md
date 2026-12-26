@@ -11,6 +11,10 @@
   after any interruption.
 - Media layer includes GIMP (Clint's image editor from his Windows work)
   alongside Audacity, Blender, ffmpeg, OBS Studio and VLC.
+- FL Studio: no native Linux version exists, so the media layer installs
+  Bottles (Wine) - current FL builds need Wine 11.21+, which Bottles'
+  downloadable runners provide; Clint's license activates by signing in
+  to his Image-Line account inside FL.
 - AI core: Ollama from its GitHub release, Qwen models sized to installed
   RAM (7B coder tier at 8 GB, 14B tier at 16 GB), claude-code-router reroutes
   Claude-shaped traffic to the local models, Open WebUI chat front-end,

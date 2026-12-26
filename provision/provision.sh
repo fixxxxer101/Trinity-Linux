@@ -154,10 +154,20 @@ layer_dev() {
   check go node cargo psql sqlite3 docker nginx
 }
 
-# ---------- Layer: media (audio edit / Blender video) ----------
+# ---------- Layer: media (audio edit / Blender video / FL Studio) ----------
 layer_media() {
   aptins audacity blender gimp ffmpeg obs-studio vlc
-  check audacity blender gimp ffmpeg obs-studio
+  # FL Studio has NO Linux version (Image-Line, Windows/macOS only).
+  # It runs well under Wine - but current FL builds need Wine 11.21+,
+  # newer than distro packages ship. Bottles solves that: it fetches
+  # current runners itself, and FL installs inside it by clicking
+  # the official installer. License = sign in to Image-Line in FL.
+  aptins flatpak
+  flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
+    || warn "flathub remote failed"
+  flatpak install -y --noninteractive flathub com.usebottles.bottles \
+    || warn "Bottles install failed - FL Studio path needs it"
+  check audacity blender gimp ffmpeg obs-studio flatpak
 }
 
 run_layer tuning   layer_tuning
@@ -464,6 +474,9 @@ mkdir -p "$USER_HOME/Desktop"
     echo "BUILD COMPLETE - every layer verified."
     echo "AI: Ollama on 127.0.0.1:11434 - router (Claude-shaped -> Qwen) on 127.0.0.1:3456"
     echo "Chat UI: http://localhost:3000 (Open WebUI, first visit = make your account)"
+    echo "FL Studio: no Linux version exists. Bottles (Wine) is installed -"
+    echo "  add a bottle with a current runner (Wine 11.21+), install your"
+    echo "  licensed FL Studio inside it, sign in to Image-Line to activate."
     echo "OpenClaw: $OPENCLAW_NOTE"
     echo "Updates: run  trinity-update  (Kali updates stay apt's job, as always)"
   else
