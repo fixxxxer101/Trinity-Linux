@@ -91,7 +91,10 @@ cp "$SRC/provision/trinity-get-models.sh" /usr/local/bin/trinity-get-models
 chmod +x /usr/local/bin/trinity-get-models
 cp "$SRC/provision/trinity-provision.service" /etc/systemd/system/trinity-provision.service
 cp "$SRC/VERSION" /opt/trinity/VERSION
-cp "$SRC/update/trinity-update.sh" /opt/trinity/update.sh
+# The STUB is what lives on the box: it fetches the current
+# updater from the repo at run time, so updater fixes reach
+# the box instead of the box re-running its staged copy.
+cp "$SRC/update/trinity-update-stub.sh" /opt/trinity/update.sh
 chmod +x /opt/trinity/provision.sh /opt/trinity/update.sh
 for img in splash wallpaper bar bar-bg; do
   [ -f "$SRC/branding/$img.png.b64" ] && base64 -d "$SRC/branding/$img.png.b64" > "/opt/trinity/branding/$img.png"

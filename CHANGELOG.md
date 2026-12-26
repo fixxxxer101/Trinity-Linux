@@ -12,6 +12,14 @@
   string per run): GitHub's raw server caches files for
   ~5 minutes, which made the first heal attempt read the
   pre-bump VERSION and declare itself up to date.
+- Deeper fix, same hour, Clint's catch: a staged updater
+  can never update ITSELF - the box kept re-running the same
+  script while the fixes sat in the repo. The box now stages
+  a tiny stub whose only job is fetching the current updater
+  from the repo and running it (the Current Update Logic
+  pattern, applied to the updater itself). One manual fetch
+  bootstraps the stub onto the first box; every box after
+  that self-updates.
 - Carries everything developed after the first pull: the
   radio layer's call order, per-package installs, the
   thin-provisioning guard, the apt-sources self-heal, the
