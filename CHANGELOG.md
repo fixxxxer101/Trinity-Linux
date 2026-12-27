@@ -1,5 +1,23 @@
 # Trinity Linux - Changelog
 
+## v1.3.0 - 2026-12-26
+
+- Sync Z moved house, at Clint's direction: the tool
+  itself now lives ON the Z drive (a Trinity-Sync folder
+  at the drive's root), so the drive carries its own sync.
+  Trinity keeps a pair of launchers in the Desktop's
+  Scripts_Tools folder - Clint's tool shelf, where he
+  already keeps the fix icons:
+    * "Put Sync Z on Z" writes the tool onto the drive,
+      checksum-verified, and says plainly if the drive
+      came up read-only (Windows hibernation does that).
+    * "Sync Z" is now a stub that finds the drive and
+      runs the copy that lives there.
+  The canonical tool source stays in the repo as
+  provision/trinity-zsync.py; the installer's embedded
+  copy (provision/put-sync-z-on-z.sh) is generated from
+  it, and the provisioner embeds the installer in turn.
+
 ## v1.2.0 - 2026-12-26
 
 - New tool: Sync Z. A desktop icon that pulls new and

@@ -129,21 +129,59 @@ plant_build_shortcut() {
   return 0
 }
 
-# The "Sync Z" Desktop launcher: one click pulls new and
-# changed files from the Z: drive (KingSpec Z5, label
-# "SSD 1T") into Trinity - ComfyUI models, the ACE-Step
-# tree, and the Suno archive as tagged full mixes. Z stays
-# the source of truth; the sync adds and updates, it never
-# deletes a Trinity copy. The tool is embedded below so the
-# updater's provision.sh-only fetch carries it to the box.
+# The Sync Z pair, planted in the Desktop's Scripts_Tools
+# folder (Clint's tool shelf - he keeps the fix icons there).
+# The tool itself lives ON the Z drive; Trinity carries only
+# the two launchers and their workers:
+#   Put Sync Z on Z - writes the tool onto the drive
+#                     (Trinity-Sync folder, checksum-verified;
+#                     the installer below embeds the tool)
+#   Sync Z          - a stub that runs the copy on the drive
+# The canonical tool source is provision/trinity-zsync.py;
+# the installer's embedded copy is generated from it.
 plant_zsync_shortcut() {
   local t term_app=""
   for t in qterminal xfce4-terminal gnome-terminal xterm; do
     command -v "$t" >/dev/null 2>&1 && { term_app="$t"; break; }
   done
   [ -n "$term_app" ] || return 0
-  mkdir -p "$USER_HOME/.local/bin" "$USER_HOME/Desktop" 2>/dev/null || return 0
-  cat > "$USER_HOME/.local/bin/trinity-zsync" <<'ZPYEOF'
+  mkdir -p "$USER_HOME/.local/bin" "$USER_HOME/Desktop/Scripts_Tools" 2>/dev/null || return 0
+  cat > "$USER_HOME/.local/bin/put-sync-z-on-z.sh" <<'ZINSTEOF'
+#!/usr/bin/env bash
+# Put Sync Z on Z - write the Sync Z tool onto the Z drive
+# itself, into a Trinity-Sync folder at the drive's root, so
+# the drive carries its own sync. Run with Z plugged into
+# Trinity. The tool is embedded below; the write is verified
+# by checksum before this script calls it done.
+set -u
+LABEL="SSD 1T"
+ROOT="${ZSYNC_INSTALL_ROOT:-}"
+if [ -z "$ROOT" ]; then
+  ROOT="$(findmnt -rn -o TARGET -S "LABEL=$LABEL" 2>/dev/null | head -1)"
+fi
+if [ -z "$ROOT" ] && [ -d "/run/media/$USER/$LABEL" ]; then
+  ROOT="/run/media/$USER/$LABEL"
+fi
+if [ -z "$ROOT" ] || [ ! -d "$ROOT" ]; then
+  echo "Z is not plugged in (or not mounted) on Trinity."
+  echo "Plug the KingSpec Z5 in, click its drive once in Files"
+  echo "if it does not open, then run this again."
+  exit 2
+fi
+DEST="$ROOT/Trinity-Sync"
+mkdir -p "$DEST" 2>/dev/null
+PROBE="$DEST/.write-test"
+if ! ( umask 022; : > "$PROBE" ) 2>/dev/null; then
+  echo "Z is mounted READ-ONLY, so nothing can be written to it."
+  echo "That usually means Windows left the drive hibernated"
+  echo "(Fast Startup) or flagged dirty. On the PC, shut Windows"
+  echo "all the way down (or restart it), then plug Z back into"
+  echo "Trinity and run this again."
+  exit 3
+fi
+rm -f "$PROBE"
+TMP="$DEST/.trinity-zsync.py.tmp"
+cat > "$TMP" <<'ZPYEOF'
 #!/usr/bin/env python3
 """Trinity Z Sync - pull new and changed files from the Z:
 drive (KingSpec Z5, label "SSD 1T") into Trinity, one click.
@@ -453,11 +491,38 @@ def main():
 if __name__ == "__main__":
     sys.exit(main())
 ZPYEOF
-  cat > "$USER_HOME/.local/bin/show-zsync.sh" <<'ZSHEOF'
+mv "$TMP" "$DEST/trinity-zsync.py"
+cat > "$DEST/README.txt" <<'RDEOF'
+Trinity-Sync - the Sync Z tool lives here, on the Z drive
+itself, so the drive carries its own sync.
+
+  trinity-zsync.py   the tool (runs on Trinity Linux)
+
+On Trinity, the "Sync Z" launcher (in the desktop's
+Scripts_Tools folder) runs the copy in this folder.
+If this folder is ever lost, the "Put Sync Z on Z"
+launcher writes a fresh copy from the one built into it.
+
+Z stays the source of truth for the sync itself:
+ComfyUI models, the ACE-Step tree, and the Suno archive
+flow from this drive into Trinity, never the other way.
+RDEOF
+GOT="$(sha256sum "$DEST/trinity-zsync.py" | awk '{print $1}')"
+if [ "$GOT" != "52c7812b40602f9789e1785f44a2fb0e169ab1268c132fddb4615ecb652c741a" ]; then
+  echo "VERIFY FAILED: the copy on Z does not match (sha256 $GOT)."
+  echo "Nothing was synced. Try the write again."
+  exit 1
+fi
+echo "Sync Z is on the drive:"
+echo "  $DEST/trinity-zsync.py"
+echo "  sha256 verified: $GOT"
+echo "The 'Sync Z' launcher in Scripts_Tools now runs this copy."
+ZINSTEOF
+  cat > "$USER_HOME/.local/bin/show-put-zsync.sh" <<'ZPUTEOF'
 #!/usr/bin/env bash
-exec > >(tee /tmp/trinity-zsync-result.txt) 2>&1
-echo "=== Trinity Z Sync - $(date) ==="
-"$HOME/.local/bin/trinity-zsync"
+exec > >(tee /tmp/trinity-put-zsync-result.txt) 2>&1
+echo "=== Put Sync Z on Z - $(date) ==="
+"$HOME/.local/bin/put-sync-z-on-z.sh"
 rc=$?
 echo
 if [ "$rc" -eq 0 ]; then
@@ -466,19 +531,61 @@ else
   echo "=== ended with a problem (code $rc) - press Enter to close ==="
 fi
 read -r _
-ZSHEOF
+ZPUTEOF
+  cat > "$USER_HOME/.local/bin/show-zsync.sh" <<'ZSTUBEOF'
+#!/usr/bin/env bash
+# Sync Z launcher: the tool itself lives on the Z drive
+# (Trinity-Sync folder). This stub finds the drive and runs
+# the copy that lives there.
+exec > >(tee /tmp/trinity-zsync-result.txt) 2>&1
+echo "=== Trinity Z Sync - $(date) ==="
+ROOT="$(findmnt -rn -o TARGET -S "LABEL=SSD 1T" 2>/dev/null | head -1)"
+if [ -z "$ROOT" ] && [ -d "/run/media/$USER/SSD 1T" ]; then
+  ROOT="/run/media/$USER/SSD 1T"
+fi
+TOOL=""
+[ -n "$ROOT" ] && TOOL="$ROOT/Trinity-Sync/trinity-zsync.py"
+if [ -z "$TOOL" ] || [ ! -f "$TOOL" ]; then
+  echo "The Sync Z tool lives on the Z drive, and it is not ready:"
+  echo "  - plug the KingSpec Z5 into Trinity and let it mount, and"
+  echo "  - if the tool is not on the drive yet, run"
+  echo "    'Put Sync Z on Z' (same Scripts_Tools folder) first."
+  rc=2
+else
+  python3 "$TOOL"
+  rc=$?
+fi
+echo
+if [ "$rc" -eq 0 ]; then
+  echo "=== finished - press Enter to close ==="
+else
+  echo "=== ended with a problem (code $rc) - press Enter to close ==="
+fi
+read -r _
+ZSTUBEOF
+  {
+    echo "[Desktop Entry]"
+    echo "Type=Application"
+    echo "Name=Put Sync Z on Z"
+    echo "Comment=Write the Sync Z tool onto the Z drive itself"
+    echo "Exec=$term_app -e \"bash $USER_HOME/.local/bin/show-put-zsync.sh\""
+    echo "Icon=drive-removable-media-usb"
+    echo "Terminal=false"
+    echo "Categories=System;"
+  } > "$USER_HOME/Desktop/Scripts_Tools/Put Sync Z on Z.desktop"
   {
     echo "[Desktop Entry]"
     echo "Type=Application"
     echo "Name=Sync Z"
-    echo "Comment=Pull new and changed files from the Z drive into Trinity"
+    echo "Comment=Run the Sync Z tool that lives on the Z drive"
     echo "Exec=$term_app -e \"bash $USER_HOME/.local/bin/show-zsync.sh\""
     echo "Icon=drive-removable-media-usb"
     echo "Terminal=false"
     echo "Categories=System;"
-  } > "$USER_HOME/Desktop/Sync Z.desktop"
-  chmod +x "$USER_HOME/.local/bin/trinity-zsync" "$USER_HOME/.local/bin/show-zsync.sh" "$USER_HOME/Desktop/Sync Z.desktop" 2>/dev/null
-  chown "$USER_NAME":"$USER_NAME" "$USER_HOME/.local/bin/trinity-zsync" "$USER_HOME/.local/bin/show-zsync.sh" "$USER_HOME/Desktop/Sync Z.desktop" 2>/dev/null
+  } > "$USER_HOME/Desktop/Scripts_Tools/Sync Z.desktop"
+  rm -f "$USER_HOME/Desktop/Sync Z.desktop" 2>/dev/null
+  chmod +x "$USER_HOME/.local/bin/put-sync-z-on-z.sh" "$USER_HOME/.local/bin/show-put-zsync.sh" "$USER_HOME/.local/bin/show-zsync.sh" "$USER_HOME/Desktop/Scripts_Tools/Put Sync Z on Z.desktop" "$USER_HOME/Desktop/Scripts_Tools/Sync Z.desktop" 2>/dev/null
+  chown "$USER_NAME":"$USER_NAME" "$USER_HOME/.local/bin/put-sync-z-on-z.sh" "$USER_HOME/.local/bin/show-put-zsync.sh" "$USER_HOME/.local/bin/show-zsync.sh" "$USER_HOME/Desktop/Scripts_Tools/Put Sync Z on Z.desktop" "$USER_HOME/Desktop/Scripts_Tools/Sync Z.desktop" 2>/dev/null
   return 0
 }
 
