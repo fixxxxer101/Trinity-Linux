@@ -1,5 +1,19 @@
 # Trinity Linux - Changelog
 
+## v1.4.1 - 2026-12-26
+
+- The station is renamed **Ghost Righter Radio** (Clint's
+  call): the on-air stream name and description, the
+  listener page title and heading, the portal tile, and
+  the Desktop listen shortcut all carry the new name. The
+  box itself stays Trinity Linux - only the station was
+  renamed.
+- The portal's **Radio Stream tile is removed**: the raw
+  /stream address handed playback to outside apps and
+  their players. The station's own player page is the one
+  way to listen now. The build summary no longer prints
+  the raw stream address either.
+
 ## v1.4.0 - 2026-12-26
 
 - The radio listener page is now a real player page: the

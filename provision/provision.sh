@@ -598,7 +598,7 @@ plant_nowplaying() {
   mkdir -p "$USER_HOME/.local/bin" "$USER_HOME/.config/systemd/user" 2>/dev/null || return 0
   cat > "$USER_HOME/.local/bin/trinity-nowplaying.py" <<'NPYEOF'
 #!/usr/bin/env python3
-"""Trinity Radio now-playing harvester (v3).
+"""Ghost Righter Radio now-playing harvester (v3).
 
 Watches the Icecast status JSON for the /stream source's
 current track and publishes everything the listener page
@@ -849,7 +849,7 @@ if __name__ == "__main__":
 NPYEOF
   cat > "$USER_HOME/.config/systemd/user/trinity-nowplaying.service" <<'NPUEOF'
 [Unit]
-Description=Trinity Radio now-playing harvester
+Description=Ghost Righter Radio now-playing harvester
 After=network.target
 
 [Service]
@@ -1762,7 +1762,7 @@ UEOF
   if [ ! -f /opt/trinity/radio-passwords.txt ]; then
     SRC_PW=$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 16)
     ADM_PW=$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 16)
-    printf 'Trinity Radio passwords (generated at build time)\nsource-password: %s\nadmin-password: %s\n' \
+    printf 'Ghost Righter Radio passwords (generated at build time)\nsource-password: %s\nadmin-password: %s\n' \
       "$SRC_PW" "$ADM_PW" > /opt/trinity/radio-passwords.txt
     chmod 600 /opt/trinity/radio-passwords.txt
   fi
@@ -1876,7 +1876,7 @@ RDEOF
   chown -R "$USER_NAME":"$USER_NAME" /trinity/music
   mkdir -p /etc/liquidsoap
   cat > /etc/liquidsoap/trinity-radio.liq <<LIQEOF
-# Trinity Radio - ONE station. The AutoDJ lives inside the
+# Ghost Righter Radio - ONE station. The AutoDJ lives inside the
 # station: a live DJ (Mixxx) connects to the harbor on port
 # 8005 and takes over the player; on disconnect the AutoDJ
 # takes it back. Listeners never change address. (The first
@@ -1891,7 +1891,7 @@ radio = fallback(track_sensitive=false, [radio, blank()])
 output.icecast($ENC,
   host="localhost", port=8000,
   password="$SRC_PW", mount="/stream",
-  name="Trinity Radio", description="Trinity Radio - AutoDJ and live",
+  name="Ghost Righter Radio", description="Ghost Righter Radio - AutoDJ and live",
   public=false, radio)
 LIQEOF
   chown "$USER_NAME":"$USER_NAME" /etc/liquidsoap/trinity-radio.liq
@@ -1902,7 +1902,7 @@ LIQEOF
     || warn "AutoDJ script failed liquidsoap --check on this machine"
   cat > /etc/systemd/system/trinity-autodj.service <<UEOF
 [Unit]
-Description=Trinity Radio AutoDJ (Liquidsoap)
+Description=Ghost Righter Radio AutoDJ (Liquidsoap)
 After=network.target icecast2.service
 Wants=icecast2.service
 
@@ -1930,7 +1930,7 @@ UEOF
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trinity Radio</title>
+<title>Ghost Righter Radio</title>
 <style>
   body { background:#0b0e13; color:#e8e4d8; font-family:system-ui,sans-serif; display:flex; min-height:100vh; margin:0; align-items:flex-start; justify-content:center; }
   .card { text-align:center; padding:2rem 1.5rem; max-width:34rem; width:100%; box-sizing:border-box; }
@@ -1956,7 +1956,7 @@ UEOF
 <body>
 <div class="card">
   <div class="sub">Private Station</div>
-  <h1>TRINITY RADIO</h1>
+  <h1>GHOST RIGHTER RADIO</h1>
   <div id="coverwrap">
     <img id="cover" alt="Album art">
     <div id="coverph">&#9834;</div>
@@ -2088,18 +2088,18 @@ HTMLEOF
   touch "$ICEWEB/nowplaying.json" "$ICEWEB/cover.jpg" 2>/dev/null
   chown "$USER_NAME":"$USER_NAME" "$ICEWEB/nowplaying.json" "$ICEWEB/cover.jpg" 2>/dev/null
   chmod 644 "$ICEWEB/nowplaying.json" "$ICEWEB/cover.jpg" 2>/dev/null
-  cat > "$USER_HOME/Desktop/Trinity Radio.desktop" <<DEOF
+  cat > "$USER_HOME/Desktop/Ghost Righter Radio.desktop" <<DEOF
 [Desktop Entry]
 Type=Application
-Name=Trinity Radio - Listen
-Comment=Play the Trinity Radio station
+Name=Ghost Righter Radio - Listen
+Comment=Play the Ghost Righter Radio station
 Exec=xdg-open http://localhost:8000/listen.html
 Icon=audio-speakers
 Terminal=false
 Categories=Audio;Player;
 DEOF
-  chmod +x "$USER_HOME/Desktop/Trinity Radio.desktop"
-  chown "$USER_NAME":"$USER_NAME" "$USER_HOME/Desktop/Trinity Radio.desktop"
+  chmod +x "$USER_HOME/Desktop/Ghost Righter Radio.desktop"
+  chown "$USER_NAME":"$USER_NAME" "$USER_HOME/Desktop/Ghost Righter Radio.desktop"
   check icecast2 liquidsoap || return 1
   command -v mixxx >/dev/null 2>&1 || flatpak info org.mixxx.Mixxx >/dev/null 2>&1
 }
@@ -2379,15 +2379,14 @@ mkdir -p "$USER_HOME/Desktop"
     echo "  Levels + mutes per feed: pavucontrol. Routing: qpwgraph."
     echo "  Soundboard: Soundux - output to Cable-Soundboard, clips in"
     echo "  ~/Soundboard. Headphones on when the mic feed is open."
-    echo "Radio: your private station is at http://this-machine:8000/stream"
+    echo "Radio: your private station is at http://this-machine:8000/listen.html"
     echo "  (admin: http://localhost:8000/admin). Passwords are in"
     echo "  /opt/trinity/radio-passwords.txt. Go live with BUTT or Mixxx:"
     echo "  type Icecast, server localhost port 8000, mount /stream,"
     echo "  password = the source password. Feed BUTT from the Mix Bus"
     echo "  and the whole mixer - mic, browser, soundboard - is the station."
     echo "  Listeners: http://this-machine:8000/listen.html - one click to"
-    echo "  play (a Trinity Radio shortcut is on your Desktop as well)."
-    echo "  Raw stream for VLC and apps: http://this-machine:8000/stream"
+    echo "  play (a Ghost Righter Radio shortcut is on your Desktop as well)."
     echo "  AutoDJ: ON - it shuffles ~/Music with crossfades whenever"
     echo "  nobody is live. Go live and it steps aside; hang up and it"
     echo "  takes back over. Drop songs in ~/Music anytime."

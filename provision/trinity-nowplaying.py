@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trinity Radio now-playing harvester (v3).
+"""Ghost Righter Radio now-playing harvester (v3).
 
 Watches the Icecast status JSON for the /stream source's
 current track and publishes everything the listener page
