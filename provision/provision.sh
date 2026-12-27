@@ -589,6 +589,284 @@ ZSTUBEOF
   return 0
 }
 
+# The now-playing harvester: a gh0st user service that keeps
+# the listener page's data (cover art, metadata, lyrics) in
+# the Icecast webroot. Canonical source:
+# provision/trinity-nowplaying.py; the copy below is
+# generated from it.
+plant_nowplaying() {
+  mkdir -p "$USER_HOME/.local/bin" "$USER_HOME/.config/systemd/user" 2>/dev/null || return 0
+  cat > "$USER_HOME/.local/bin/trinity-nowplaying.py" <<'NPYEOF'
+#!/usr/bin/env python3
+"""Trinity Radio now-playing harvester (v3).
+
+Watches the Icecast status JSON for the /stream source's
+current track and publishes everything the listener page
+needs into the Icecast webroot:
+
+  nowplaying.json - title, artist, album, genre, year,
+                    track, the track's start time on the
+                    server clock, its duration, and the
+                    track's lyrics with Suno's bracketed
+                    stage directions parsed out
+  cover.jpg       - the track's embedded cover art
+
+The lyrics are shown stationary, as a sheet - there is no
+Whisper or timing pass in this process (Clint's call,
+2026-12-26). A live (Mixxx) track that is not in the
+library reports found=false: the page shows the stream's
+own title/artist with no lyrics and no art. Read-only
+against the library; the only writes are the two webroot
+files.
+"""
+import glob
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+
+MUSIC_DIR = os.environ.get("NOWPLAYING_MUSIC", "/trinity/music")
+OUT_PATH = os.environ.get(
+    "NOWPLAYING_OUT", "/usr/share/icecast/web/nowplaying.json")
+COVER_PATH = os.environ.get(
+    "NOWPLAYING_COVER", "/usr/share/icecast/web/cover.jpg")
+STATUS_URL = os.environ.get(
+    "NOWPLAYING_STATUS", "http://127.0.0.1:8000/status-json.xsl")
+POLL_SECONDS = 2
+
+
+def norm(s):
+    return " ".join((s or "").split()).casefold()
+
+
+def build_index():
+    from mutagen.mp3 import MP3
+    index = {}
+    for path in sorted(glob.glob(os.path.join(MUSIC_DIR, "*.mp3"))):
+        try:
+            audio = MP3(path)
+            tags = audio.tags
+            if tags is None:
+                continue
+
+            def txt(frame):
+                f = tags.get(frame)
+                return str(f) if f else ""
+
+            lyrics = ""
+            for uslt in tags.getall("USLT"):
+                if uslt.text and uslt.text.strip():
+                    lyrics = uslt.text
+                    break
+            if 'placeholder "Add lyrics"' in lyrics:
+                # Suno's empty-sheet boilerplate on
+                # instrumentals - not lyrics.
+                lyrics = ""
+            else:
+                # Suno sheets often open with a lone "LYRICS"
+                # header line - not a sung line.
+                sheet = lyrics.splitlines()
+                if sheet and sheet[0].strip().upper() == "LYRICS":
+                    lyrics = "\n".join(sheet[1:]).lstrip("\n")
+                # Parse out everything inside [ ] brackets -
+                # Suno's stage directions and section tags
+                # ([Intro: bouncy piano...], [Chorus]) are
+                # production notes, not sung words, and are
+                # never shown (Clint, 2026-12-26; the same
+                # rule the Studio's lyric tools use). Lines
+                # left empty drop out; one blank line still
+                # separates sections.
+                kept = []
+                for raw_line in lyrics.splitlines():
+                    line = re.sub(r"\[[^\]]*\]", " ", raw_line)
+                    line = " ".join(line.split())
+                    if line:
+                        kept.append(line)
+                    elif kept and kept[-1] != "":
+                        kept.append("")
+                while kept and kept[-1] == "":
+                    kept.pop()
+                lyrics = "\n".join(kept)
+            entry = {
+                "title": txt("TIT2"),
+                "artist": txt("TPE1"),
+                "album": txt("TALB"),
+                "genre": txt("TCON"),
+                "year": txt("TDRC") or txt("TYER"),
+                "track": txt("TRCK"),
+                "lyrics": lyrics or None,
+                "duration": round(audio.info.length, 2),
+                "file": os.path.basename(path),
+            }
+            for key in (entry["title"],
+                        os.path.splitext(entry["file"])[0]):
+                if key:
+                    index.setdefault(norm(key), entry)
+        except Exception:
+            continue
+    return index
+
+
+def library_signature():
+    try:
+        files = glob.glob(os.path.join(MUSIC_DIR, "*.mp3"))
+        newest = 0.0
+        for f in files:
+            try:
+                newest = max(newest, os.path.getmtime(f))
+            except OSError:
+                pass
+        return (len(files), newest)
+    except Exception:
+        return (0, 0.0)
+
+
+def current_source():
+    with urllib.request.urlopen(STATUS_URL, timeout=4) as r:
+        data = json.load(r)
+    src = data.get("icestats", {}).get("source")
+    if isinstance(src, list):
+        src = next((s for s in src
+                    if "/stream" in (s.get("listenurl") or "")), None)
+    return src
+
+
+def write_cover(entry):
+    """Publish the entry's embedded cover art, or clear the
+    cover file when the track has none."""
+    data = None
+    mime = ""
+    if entry:
+        from mutagen.mp3 import MP3
+        try:
+            audio = MP3(os.path.join(MUSIC_DIR, entry["file"]))
+            pics = audio.tags.getall("APIC") if audio.tags else []
+            if pics:
+                data = pics[0].data
+                mime = pics[0].mime or ""
+        except Exception:
+            data = None
+    ok = False
+    try:
+        if data:
+            with open(COVER_PATH, "wb") as fh:
+                fh.write(data)
+            ok = True
+        else:
+            with open(COVER_PATH, "wb") as fh:
+                fh.write(b"")
+    except OSError:
+        ok = False
+    return ok, mime
+
+
+def main():
+    index = build_index()
+    signature = library_signature()
+    print(f"now-playing: indexed {len(index)} titles", flush=True)
+    cur_key = None          # (title, artist) of the live track
+    cur_started = 0         # server epoch when first seen
+    cur_entry = None
+    cur_has_art = False
+    last_blob = None
+    write_warned = False
+    while True:
+        try:
+            if library_signature() != signature:
+                index = build_index()
+                signature = library_signature()
+                print(f"now-playing: re-indexed {len(index)} titles",
+                      flush=True)
+            src = current_source()
+            now = int(time.time())
+            if src:
+                title = src.get("title") or ""
+                artist = src.get("artist") or ""
+                key = (title, artist)
+                if key != cur_key:
+                    cur_key = key
+                    cur_started = now
+                    cur_entry = index.get(norm(title))
+                    cur_has_art, _mime = write_cover(cur_entry)
+                    print(f"now-playing: track '{title}' "
+                          f"(library: {'yes' if cur_entry else 'no'}, "
+                          f"art: {'yes' if cur_has_art else 'no'})",
+                          flush=True)
+                payload = {
+                    "title": title,
+                    "artist": artist,
+                    "album": "", "genre": "", "year": "",
+                    "track": "", "lyrics": None,
+                    "duration": 0, "has_art": False,
+                    "found": False,
+                    "started": cur_started,
+                    "listeners": src.get("listeners", 0),
+                    "updated": now,
+                }
+                if cur_entry:
+                    payload.update({
+                        "title": cur_entry["title"] or title,
+                        "artist": cur_entry["artist"] or artist,
+                        "album": cur_entry["album"],
+                        "genre": cur_entry["genre"],
+                        "year": cur_entry["year"],
+                        "track": cur_entry["track"],
+                        "lyrics": cur_entry["lyrics"],
+                        "duration": cur_entry["duration"],
+                        "found": True,
+                    })
+                    payload["has_art"] = cur_has_art
+            else:
+                if cur_key is not None:
+                    cur_key = None
+                    cur_entry = None
+                    write_cover(None)
+                payload = {"title": "", "artist": "", "found": False,
+                           "lyrics": None,
+                           "has_art": False, "started": 0,
+                           "listeners": 0, "updated": now}
+            blob = json.dumps(payload, ensure_ascii=False)
+            if blob != last_blob:
+                try:
+                    with open(OUT_PATH, "w", encoding="utf-8") as fh:
+                        fh.write(blob)
+                    last_blob = blob
+                    write_warned = False
+                except OSError as exc:
+                    if not write_warned:
+                        print(f"now-playing: cannot write {OUT_PATH}: "
+                              f"{exc}", flush=True)
+                        write_warned = True
+        except Exception as exc:
+            print(f"now-playing: poll failed: {exc}", flush=True)
+        time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+NPYEOF
+  cat > "$USER_HOME/.config/systemd/user/trinity-nowplaying.service" <<'NPUEOF'
+[Unit]
+Description=Trinity Radio now-playing harvester
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/gh0st/.local/bin/trinity-nowplaying.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+NPUEOF
+  chmod +x "$USER_HOME/.local/bin/trinity-nowplaying.py" 2>/dev/null
+  chown "$USER_NAME":"$USER_NAME" "$USER_HOME/.local/bin/trinity-nowplaying.py" "$USER_HOME/.config/systemd/user/trinity-nowplaying.service" 2>/dev/null
+  local uid; uid="$(id -u "$USER_NAME" 2>/dev/null || echo 1000)"
+  runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user enable trinity-nowplaying.service >/dev/null 2>&1 || true
+  return 0
+}
+
 say "=================================================="
 say " TRINITY LINUX provisioner - $(date)"
 say " user=$USER_NAME home=$USER_HOME"
@@ -1642,8 +1920,10 @@ UEOF
   systemctl restart trinity-autodj 2>/dev/null || warn "AutoDJ service did not start"
   # Listener page: one click and the station plays. Served by
   # Icecast itself from its webroot - big play button (browsers
-  # block autoplay with sound, so the click IS the play), live
-  # track title + listener count from the status JSON.
+  # block autoplay with sound, so the click IS the play), plus
+  # the now-playing harvest: cover art, full metadata and the
+  # stationary lyric sheet (bracketed stage directions parsed
+  # out) from nowplaying.json, kept current by the harvester.
   cat > "$ICEWEB/listen.html" <<'HTMLEOF'
 <!DOCTYPE html>
 <html lang="en">
@@ -1652,27 +1932,45 @@ UEOF
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trinity Radio</title>
 <style>
-  body { background:#0b0e13; color:#e8e4d8; font-family:system-ui,sans-serif; display:flex; min-height:100vh; margin:0; align-items:center; justify-content:center; }
-  .card { text-align:center; padding:2rem; max-width:26rem; }
+  body { background:#0b0e13; color:#e8e4d8; font-family:system-ui,sans-serif; display:flex; min-height:100vh; margin:0; align-items:flex-start; justify-content:center; }
+  .card { text-align:center; padding:2rem 1.5rem; max-width:34rem; width:100%; box-sizing:border-box; }
   h1 { color:#d4af37; letter-spacing:.15em; margin:.2em 0; }
   .sub { color:#7fd4c1; letter-spacing:.3em; font-size:.75rem; text-transform:uppercase; }
-  #play { width:7rem; height:7rem; border-radius:50%; border:2px solid #d4af37; background:#131926; color:#d4af37; font-size:2.4rem; cursor:pointer; margin:1.5rem 0 1rem; }
+  #coverwrap { margin:1.2rem auto .4rem; width:min(300px, 75vw); }
+  #cover { width:100%; border-radius:.8rem; border:1px solid #22304a; box-shadow:0 0 44px rgba(73,182,192,.25); display:none; }
+  #coverph { width:100%; aspect-ratio:1; border-radius:.8rem; border:1px solid #22304a; background:#101623; color:#d4af37; font-size:5rem; display:none; align-items:center; justify-content:center; }
+  #play { width:6rem; height:6rem; border-radius:50%; border:2px solid #d4af37; background:#131926; color:#d4af37; font-size:2rem; cursor:pointer; margin:1.1rem 0 .8rem; }
   #play:hover { background:#1b2436; }
   #state { color:#9fb3c8; min-height:1.4em; }
-  #title { font-size:1.1rem; min-height:1.5em; margin-top:.6rem; }
-  #listeners { color:#5f7186; font-size:.85rem; margin-top:.4rem; }
+  #title { font-size:1.35rem; min-height:1.5em; margin-top:.6rem; color:#e8e4d8; }
+  #meta { color:#7fd4c1; font-size:.9rem; min-height:1.3em; margin-top:.2rem; }
+  #elapsed { color:#5f7186; font-size:.85rem; margin-top:.2rem; min-height:1.2em; }
+  #listeners { color:#5f7186; font-size:.85rem; margin-top:.2rem; }
   input[type=range] { width:70%; accent-color:#d4af37; }
+  #lyricshead { color:#d4af37; letter-spacing:.25em; font-size:.7rem; text-transform:uppercase; margin-top:1.5rem; display:none; }
+  #lyrics { text-align:left; background:#101623; border:1px solid #22304a; border-radius:.6rem; padding:1rem 1.1rem; margin-top:.6rem; font-size:.98rem; line-height:1.55; max-height:52vh; overflow-y:auto; display:none; }
+  #lyrics pre { white-space:pre-wrap; margin:0; font:inherit; }
+  #nolyrics { color:#5f7186; font-size:.85rem; margin-top:1.2rem; display:none; }
 </style>
 </head>
 <body>
 <div class="card">
   <div class="sub">Private Station</div>
   <h1>TRINITY RADIO</h1>
+  <div id="coverwrap">
+    <img id="cover" alt="Album art">
+    <div id="coverph">&#9834;</div>
+  </div>
   <button id="play" aria-label="Play or pause">&#9654;</button>
   <div id="state">Press play</div>
   <div id="title"></div>
+  <div id="meta"></div>
+  <div id="elapsed"></div>
   <div id="listeners"></div>
   <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume">
+  <div id="lyricshead">Lyrics</div>
+  <div id="lyrics"></div>
+  <div id="nolyrics">No lyrics on file for this track.</div>
   <audio id="player" preload="none"></audio>
 </div>
 <script>
@@ -1697,31 +1995,99 @@ UEOF
     }
   };
   document.getElementById('vol').oninput = function() { player.volume = this.value; };
-  function refresh() {
+
+  var track = null;
+  var lastKey = null;
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+  }
+  function tick() {
+    var el = document.getElementById('elapsed');
+    if (track && track.started && track.duration) {
+      el.textContent = fmt(Date.now() / 1000 - track.started) + ' / ' + fmt(track.duration);
+    } else {
+      el.textContent = '';
+    }
+  }
+  setInterval(tick, 500);
+
+  function showTrack(d) {
+    var key = (d.title || '') + '|' + (d.artist || '') + '|' + (d.started || 0);
+    document.getElementById('listeners').textContent =
+      d.title ? ((d.listeners || 0) + ' listening') : '';
+    if (!playing) state.textContent = d.title ? 'On air - press play' : 'Off air - waiting for the broadcast';
+    if (key === lastKey) { track = d; return; }
+    lastKey = key;
+    track = d;
+    var cover = document.getElementById('cover');
+    var ph = document.getElementById('coverph');
+    if (d.has_art) {
+      cover.src = '/cover.jpg?t=' + (d.started || Date.now());
+      cover.style.display = 'block';
+      ph.style.display = 'none';
+    } else if (d.title) {
+      cover.style.display = 'none';
+      ph.style.display = 'flex';
+    } else {
+      cover.style.display = 'none';
+      ph.style.display = 'none';
+    }
+    document.getElementById('title').textContent =
+      d.artist && d.title ? (d.artist + ' - ' + d.title) : (d.title || '');
+    document.getElementById('meta').textContent =
+      [d.album, d.genre, d.year].filter(function(x) { return x; }).join('  \u2022  ');
+    var ly = document.getElementById('lyrics');
+    var lh = document.getElementById('lyricshead');
+    var nl = document.getElementById('nolyrics');
+    ly.innerHTML = '';
+    if (d.lyrics) {
+      var pre = document.createElement('pre');
+      pre.textContent = d.lyrics;
+      ly.appendChild(pre);
+      ly.style.display = 'block'; lh.style.display = 'block';
+      nl.style.display = 'none';
+      ly.scrollTop = 0;
+    } else {
+      ly.style.display = 'none'; lh.style.display = 'none';
+      nl.style.display = d.title ? 'block' : 'none';
+    }
+  }
+
+  function refreshFallback() {
     fetch('/status-json.xsl').then(function(r) { return r.json(); }).then(function(d) {
       var src = d.icestats && d.icestats.source;
       if (Array.isArray(src)) {
         src = src.filter(function(s) { return s.listenurl && s.listenurl.indexOf('/stream') >= 0; })[0];
       }
-      var t = document.getElementById('title');
-      var l = document.getElementById('listeners');
       if (src) {
-        t.textContent = src.title || '';
-        l.textContent = (src.listeners || 0) + ' listening';
-        if (!playing) state.textContent = 'On air - press play';
+        showTrack({ title: src.title || '', artist: src.artist || '', listeners: src.listeners, started: 0 });
       } else {
-        t.textContent = '';
-        l.textContent = '';
-        if (!playing) state.textContent = 'Off air - waiting for the broadcast';
+        showTrack({ title: '', artist: '', started: 0 });
       }
     }).catch(function() {});
   }
+  function refresh() {
+    fetch('/nowplaying.json', { cache: 'no-store' }).then(function(r) {
+      if (!r.ok) throw new Error('no json');
+      return r.json();
+    }).then(function(d) {
+      if (!d.updated || (Date.now() / 1000 - d.updated) > 30) { refreshFallback(); return; }
+      showTrack(d);
+    }).catch(function() { refreshFallback(); });
+  }
   refresh();
-  setInterval(refresh, 15000);
+  setInterval(refresh, 5000);
 </script>
 </body>
 </html>
 HTMLEOF
+  # The now-playing harvester (a gh0st user service) keeps
+  # these two files current; they must be gh0st-owned so it
+  # can rewrite them in place inside the root-owned webroot.
+  touch "$ICEWEB/nowplaying.json" "$ICEWEB/cover.jpg" 2>/dev/null
+  chown "$USER_NAME":"$USER_NAME" "$ICEWEB/nowplaying.json" "$ICEWEB/cover.jpg" 2>/dev/null
+  chmod 644 "$ICEWEB/nowplaying.json" "$ICEWEB/cover.jpg" 2>/dev/null
   cat > "$USER_HOME/Desktop/Trinity Radio.desktop" <<DEOF
 [Desktop Entry]
 Type=Application
@@ -1948,6 +2314,7 @@ layer_portal() {
 write_status_note
 plant_build_shortcut
 plant_zsync_shortcut
+plant_nowplaying
 
 run_layer tuning   layer_tuning
 run_layer base     layer_base

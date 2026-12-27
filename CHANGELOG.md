@@ -1,5 +1,28 @@
 # Trinity Linux - Changelog
 
+## v1.4.0 - 2026-12-26
+
+- The radio listener page is now a real player page: the
+  track's embedded cover art, full ID3 metadata (album,
+  genre, year), elapsed/total time, and the stationary
+  lyric sheet. A small harvester (trinity-nowplaying, a
+  gh0st user service) watches the Icecast status and keeps
+  nowplaying.json + cover.jpg current in the webroot; the
+  two files are gh0st-owned so it can rewrite them in
+  place. Lyrics are cleaned the way Clint specified: the
+  Suno placeholder text on instrumentals counts as no
+  lyrics, the lone "LYRICS" sheet header is dropped, and
+  everything inside [ ] brackets - Suno's stage directions
+  and section tags - is parsed out and never shown.
+- A Whisper timed-lyrics pass was built, measured, and
+  REMOVED at Clint's call the same night: the medium model
+  does not fit in the box's free RAM next to the running
+  station (OOM-killed at 2.2-2.8 GB in every
+  configuration), and the small model's alignments on
+  these dense, phonetically-spelled mixes were not
+  trustworthy. Stationary lyrics it is. The experiment's
+  numbers are in the night's work log, not in the tree.
+
 ## v1.3.0 - 2026-12-26
 
 - Sync Z moved house, at Clint's direction: the tool
