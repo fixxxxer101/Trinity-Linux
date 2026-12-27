@@ -20,6 +20,12 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- Clint's desktop rules, baked into the tuning layer and
+  shipped standalone as trinity-admin-setup.sh for boxes
+  already built: LightDM autologin on boot, sudo asks
+  once per boot (24h cache in /run, shared across
+  terminals), and an admin terminal autostarts at login
+  holding a root shell.
 - THE models layer could never execute either - same
   call-before-definition defect as radio, and the earlier
   radio fix only moved radio's call. All run calls are now
