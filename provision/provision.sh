@@ -1364,6 +1364,14 @@ PSEOF
     grep -q '^GRUB_THEME=' /etc/default/grub \
       && sed -i 's|^GRUB_THEME=.*|GRUB_THEME="/usr/share/grub/themes/trinity/theme.txt"|' /etc/default/grub \
       || echo 'GRUB_THEME="/usr/share/grub/themes/trinity/theme.txt"' >> /etc/default/grub
+    # Kali ships /etc/default/grub.d/kali-themes.cfg, which
+    # grub-mkconfig sources AFTER /etc/default/grub - it
+    # countermands both GRUB_THEME and GRUB_GFXMODE (the
+    # first live box booted the Kali theme at 1280x720
+    # despite every setting saying otherwise). A later-
+    # sorting drop-in is what actually wins.
+    mkdir -p /etc/default/grub.d
+    printf 'GRUB_GFXMODE="1920x1080"\nGRUB_THEME="/usr/share/grub/themes/trinity/theme.txt"\n' > /etc/default/grub.d/zz-trinity.cfg
   fi
   update-grub 2>/dev/null
   update-initramfs -u 2>/dev/null

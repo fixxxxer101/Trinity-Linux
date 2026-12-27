@@ -20,6 +20,13 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- Kali's own /etc/default/grub.d/kali-themes.cfg was
+  countermanding the boot branding (it is sourced after
+  /etc/default/grub and forced the Kali theme at
+  1280x720). The branding layer now also writes a
+  later-sorting zz-trinity.cfg drop-in carrying the
+  Trinity theme and native 1920x1080 - the drop-in is
+  what actually wins.
 - The boot menu wears a real Trinity GRUB theme: colors
   matched to the load screen itself - black field, cyan
   glow (#49b6c0) sampled from the splash artwork's circuit
