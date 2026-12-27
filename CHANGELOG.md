@@ -20,6 +20,17 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- THE models layer could never execute either - same
+  call-before-definition defect as radio, and the earlier
+  radio fix only moved radio's call. All run calls are now
+  consolidated into ONE run list after every layer
+  definition, in canonical order. The class is dead.
+  Packages absent from Kali's index (verified against the
+  official index: icecast2 + mixxx are simply not in
+  kali-rolling right now) gained fallbacks: Mixxx and OBS
+  Studio via their official Flathub builds; Icecast built
+  from Xiph's sha256-verified source tarball, preserving
+  the station design whole.
 - The builder now PINS that source itself at the start of
   every run (rewrites the file if it differs, refreshes the
   index at once) - so a GitHub pull through the updater

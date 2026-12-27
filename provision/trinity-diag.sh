@@ -45,13 +45,13 @@ echo "===== LAYER VERDICTS (from the build log) ====="
 grep -E "Layer .*:|missing binaries|Flow pausing|Flow complete" /var/log/trinity-provision.log | tail -n 60
 echo
 echo "===== LAST MODELS SECTION (full) ====="
-tac /var/log/trinity-provision.log | sed -n "/Layer security/,/Layer models: running/p" | tac | head -n 80
+tac /var/log/trinity-provision.log | awk '/Layer security/{cap=1} cap{print} /Layer models: running/{if(cap) exit}' | tac | head -n 80
 echo
 echo "===== LAST MEDIA SECTION (tail) ====="
-tac /var/log/trinity-provision.log | sed -n "/Layer ai/,/Layer media: running/p" | tac | tail -n 40
+tac /var/log/trinity-provision.log | awk '/Layer ai/{cap=1} cap{print} /Layer media: running/{if(cap) exit}' | tac | tail -n 40
 echo
 echo "===== LAST RADIO SECTION (full) ====="
-tac /var/log/trinity-provision.log | sed -n "/Layer remote/,/Layer radio: running/p" | tac | head -n 80
+tac /var/log/trinity-provision.log | awk '/Layer remote/{cap=1} cap{print} /Layer radio: running/{if(cap) exit}' | tac | head -n 80
 echo
 echo "===== APT ERRORS ====="
 grep -E "^E:|Failed to fetch" /var/log/trinity-provision.log | tail -n 25

@@ -429,20 +429,21 @@ and set Soundux's output to "Cable - Soundboard" so clips land on
 their own mixer channel with their own level and mute.
 SBEOF
   chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/Soundboard"
-  check audacity blender gimp ffmpeg obs-studio flatpak pipewire qpwgraph
+  # obs-studio sometimes drops out of Kali's rolling index
+  # mid-transition; the official Flathub build is the fallback.
+  if ! command -v obs-studio >/dev/null 2>&1; then
+    flatpak install -y --noninteractive flathub com.obsproject.Studio \
+      || warn "obs-studio flatpak install failed"
+  fi
+  check audacity blender gimp ffmpeg flatpak pipewire qpwgraph || return 1
+  command -v obs-studio >/dev/null 2>&1 || flatpak info com.obsproject.Studio >/dev/null 2>&1
 }
 
-write_status_note
-plant_build_shortcut
-
-run_layer tuning   layer_tuning
-run_layer base     layer_base
-run_layer models   layer_models
-run_layer security layer_security
-run_layer sdr      layer_sdr
-run_layer maker    layer_maker
-run_layer dev      layer_dev
-run_layer media    layer_media
+# (The run list lives AFTER every layer definition, at the
+# bottom of this file - see RUN LIST there. Bash reads
+# definitions in file order; a call placed before its
+# function is "command not found" when it fires. The first
+# build lost radio AND models to exactly that.)
 
 # ---------- Layer: shared models folder (ONE folder for every app) ----------
 # Every AI/image app on the box reads from ~/models - no duplicate
@@ -894,10 +895,7 @@ layer_rf() {
   check rtl_sdr pcscd
 }
 
-run_layer ai layer_ai
-run_layer control layer_control
-run_layer imagegen layer_imagegen
-run_layer rf layer_rf
+# (run list at the bottom of this file)
 
 # ---------- Layer: radio (Icecast station + AutoDJ) ----------
 layer_radio() {
@@ -907,6 +905,68 @@ layer_radio() {
   # around its public directory - wrong fit for a private station).
   # Directory listing is OFF; broadcasting is password-gated.
   aptins icecast2 mixxx
+  # Fallbacks for packages Kali's rolling index sometimes
+  # drops mid-transition (verified 2026-12-26 against the
+  # official index itself: icecast2 and mixxx ABSENT while
+  # obs-studio and liquidsoap sit in it - no mirror choice
+  # fixes an index that does not carry the package).
+  # Mixxx is a GUI app: the Flathub build serves it whole.
+  if ! command -v mixxx >/dev/null 2>&1; then
+    flatpak install -y --noninteractive flathub org.mixxx.Mixxx \
+      || warn "mixxx flatpak install failed"
+  fi
+  # Icecast paths: the Debian package layout by default; the
+  # source build below overrides them.
+  ICEBASE=/usr/share/icecast2
+  ICEWEB=/usr/share/icecast2/web
+  ICEADMIN=/usr/share/icecast2/admin
+  if ! command -v icecast2 >/dev/null 2>&1; then
+    # No package candidate: build Icecast from Xiph's own
+    # source tarball (sha256-verified) so the station design
+    # - mounts, AutoDJ fallback, listen page - stands as
+    # designed instead of waiting on the index.
+    say " icecast2 not in the Kali index - building 2.4.4 from Xiph source"
+    aptins build-essential pkg-config libxml2-dev libxslt1-dev \
+           libvorbis-dev libtheora-dev libspeex-dev \
+           libcurl4-openssl-dev libssl-dev
+    ICT=/tmp/icecast-2.4.4.tar.gz
+    if curl -fsSL -o "$ICT" https://downloads.xiph.org/releases/icecast/icecast-2.4.4.tar.gz \
+       && echo "49b5979f9f614140b6a38046154203ee28218d8fc549888596a683ad604e4d44  $ICT" | sha256sum -c - >/dev/null 2>&1; then
+      rm -rf /tmp/icecast-2.4.4
+      tar -xzf "$ICT" -C /tmp
+      ( cd /tmp/icecast-2.4.4 \
+        && ./configure --prefix=/usr --sysconfdir=/etc >/dev/null \
+        && make -j"$(nproc)" >/dev/null \
+        && make install >/dev/null ) \
+        || warn "icecast source build failed"
+    else
+      warn "icecast source tarball download/verify failed"
+    fi
+    if [ -x /usr/bin/icecast ]; then
+      ln -sf /usr/bin/icecast /usr/local/bin/icecast2
+      ICEBASE=/usr/share/icecast
+      ICEWEB=/usr/share/icecast/web
+      ICEADMIN=/usr/share/icecast/admin
+      id icecast2 >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin icecast2
+      mkdir -p /etc/icecast2 /var/log/icecast2
+      chown icecast2 /var/log/icecast2 2>/dev/null
+      if [ ! -f /etc/systemd/system/icecast2.service ] && [ ! -f /lib/systemd/system/icecast2.service ]; then
+        cat > /etc/systemd/system/icecast2.service <<'UEOF'
+[Unit]
+Description=Icecast2 streaming server (Trinity source build)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/icecast -c /etc/icecast2/icecast.xml
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+UEOF
+        systemctl daemon-reload
+      fi
+    fi
+  fi
   if [ ! -f /opt/trinity/radio-passwords.txt ]; then
     SRC_PW=$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 16)
     ADM_PW=$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 16)
@@ -951,10 +1011,10 @@ layer_radio() {
   </mount>
   <fileserve>1</fileserve>
   <paths>
-    <basedir>/usr/share/icecast2</basedir>
+    <basedir>$ICEBASE</basedir>
     <logdir>/var/log/icecast2</logdir>
-    <webroot>/usr/share/icecast2/web</webroot>
-    <adminroot>/usr/share/icecast2/admin</adminroot>
+    <webroot>$ICEWEB</webroot>
+    <adminroot>$ICEADMIN</adminroot>
     <alias source="/" dest="/status.xsl"/>
   </paths>
   <logging>
@@ -1063,7 +1123,7 @@ UEOF
   # Icecast itself from its webroot - big play button (browsers
   # block autoplay with sound, so the click IS the play), live
   # track title + listener count from the status JSON.
-  cat > /usr/share/icecast2/web/listen.html <<'HTMLEOF'
+  cat > "$ICEWEB/listen.html" <<'HTMLEOF'
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1153,7 +1213,8 @@ Categories=Audio;Player;
 DEOF
   chmod +x "$USER_HOME/Desktop/Trinity Radio.desktop"
   chown "$USER_NAME":"$USER_NAME" "$USER_HOME/Desktop/Trinity Radio.desktop"
-  check icecast2 mixxx liquidsoap
+  check icecast2 liquidsoap || return 1
+  command -v mixxx >/dev/null 2>&1 || flatpak info org.mixxx.Mixxx >/dev/null 2>&1
 }
 
 layer_remote() {
@@ -1288,6 +1349,28 @@ VEOF
   [ -f /usr/share/trinity/splash.png ] && [ -f /etc/trinity-release ]
 }
 
+# ============================================================
+#  RUN LIST - every layer definition is above this point.
+#  (Bash executes definitions in file order; the first build
+#  shipped run calls interleaved with the definitions, and
+#  models + radio - defined below their calls - could never
+#  execute. One list, at the end, in canonical order.)
+# ============================================================
+write_status_note
+plant_build_shortcut
+
+run_layer tuning   layer_tuning
+run_layer base     layer_base
+run_layer models   layer_models
+run_layer security layer_security
+run_layer sdr      layer_sdr
+run_layer maker    layer_maker
+run_layer dev      layer_dev
+run_layer media    layer_media
+run_layer ai       layer_ai
+run_layer control  layer_control
+run_layer imagegen layer_imagegen
+run_layer rf       layer_rf
 run_layer radio    layer_radio
 run_layer remote   layer_remote
 run_layer branding layer_branding
