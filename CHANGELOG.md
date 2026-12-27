@@ -20,6 +20,13 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- Boot branding actually lands now: the Plymouth splash
+  is drawn cover-fit fullscreen (the old script shrank the
+  1920x1080 artwork to 62% height as if it were a logo -
+  the "offset loading screen" Clint flagged), and GRUB
+  gets an explicit GRUB_DISTRIBUTOR="Trinity Linux" plus
+  native 1920x1080 gfxmode, so the boot menu stops
+  introducing itself as Kali.
 - The admin-terminal autostart is gone (Clint's order,
   2026-12-26: the boot terminal that asked for a password
   and dropped to a root shell was "useless"). Autologin

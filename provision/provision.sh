@@ -1311,7 +1311,10 @@ win_h = Window.GetHeight();
 logo_img = Image("splash.png");
 iw = logo_img.GetWidth();
 ih = logo_img.GetHeight();
-factor = (win_h * 0.62) / ih;
+fx = win_w / iw;
+fy = win_h / ih;
+factor = fx;
+if (fy > factor) factor = fy;
 logo = Sprite(logo_img);
 logo.SetScale(factor, factor);
 logo.SetPosition(win_w / 2 - (iw * factor) / 2, win_h / 2 - (ih * factor) / 2, 0);
@@ -1331,6 +1334,17 @@ Plymouth.SetBootProgressFunction(boot_progress);
 PSEOF
   aptins plymouth
   plymouth-set-default-theme trinity 2>/dev/null
+  # The boot menu carries the Trinity name outright (the
+  # os-release subshell alone left a Kali-titled cfg on the
+  # first live box), at the panel's native resolution.
+  grep -q '^GRUB_DISTRIBUTOR=' /etc/default/grub \
+    && sed -i 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR="Trinity Linux"|' /etc/default/grub \
+    || echo 'GRUB_DISTRIBUTOR="Trinity Linux"' >> /etc/default/grub
+  grep -q '^GRUB_GFXMODE=' /etc/default/grub \
+    && sed -i 's|^GRUB_GFXMODE=.*|GRUB_GFXMODE=1920x1080|' /etc/default/grub \
+    || echo 'GRUB_GFXMODE=1920x1080' >> /etc/default/grub
+  grep -q '^GRUB_GFXPAYLOAD_LINUX=' /etc/default/grub \
+    || echo 'GRUB_GFXPAYLOAD_LINUX=keep' >> /etc/default/grub
   sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"/' /etc/default/grub
   grep -q '^GRUB_BACKGROUND=' /etc/default/grub \
     && sed -i 's|^GRUB_BACKGROUND=.*|GRUB_BACKGROUND="/usr/share/trinity/splash.png"|' /etc/default/grub \
