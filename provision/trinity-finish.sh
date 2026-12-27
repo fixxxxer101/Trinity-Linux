@@ -119,7 +119,10 @@ done
 if [ -n "$CAND" ]; then
   echo "  candidate: /dev/$CAND ($(lsblk -dn -o SIZE "/dev/$CAND" 2>/dev/null | tr -d ' '), $(lsblk -dn -o MODEL "/dev/$CAND" 2>/dev/null | sed 's/ *$//'))"
   echo "  trinity-add-drive will ask you to type YES - that wipes the disk."
-  trinity-add-drive "/dev/$CAND" || echo "  add-drive did not complete - see above"
+  # Full path: the root shell's PATH on Kali does not
+  # reliably include /usr/local/bin (learned live 2026-12-26:
+  # bare name = "command not found" under sudo).
+  /usr/local/bin/trinity-add-drive "/dev/$CAND" || echo "  add-drive did not complete - see above"
 else
   echo "  no new disk found"
 fi
