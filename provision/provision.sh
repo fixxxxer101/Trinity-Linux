@@ -546,7 +546,7 @@ fi
 case "$DEV" in
   /dev/nvme0n1*) echo "That is this PC's system drive. Refusing."; exit 1 ;;
 esac
-if pvs --noheadings -o pv_name,vg_name 2>/dev/null | grep -q "^  $DEV trinity"; then
+if pvs --noheadings -o pv_name,vg_name 2>/dev/null | awk -v d="$DEV" '$1==d && $2=="trinity" {f=1} END{exit !f}'; then
   echo "$DEV is already locked into this PC's pool. Nothing to do."
   exit 0
 fi
@@ -558,8 +558,16 @@ echo "About to WIPE $DEV and lock it into this PC as pool storage."
 echo "This is permanent: the PC will expect this drive from now on."
 read -r -p "Type YES to continue: " OK
 [ "$OK" = "YES" ] || { echo "Aborted."; exit 1; }
-wipefs -a "$DEV"
-pvcreate -y "$DEV"
+# Resume-friendly (learned live 2026-12-26): if an earlier
+# run already made the PV, do not wipe/create again - a
+# second pvcreate on an existing PV fails and stranded a
+# half-joined disk. Pick up at the join instead.
+if pvs --noheadings "$DEV" >/dev/null 2>&1; then
+  echo "$DEV is already a physical volume - resuming at the join."
+else
+  wipefs -a "$DEV"
+  pvcreate -y "$DEV"
+fi
 pvchange --addtag trinity-pool-member "$DEV"
 vgextend trinity "$DEV"
 FREE=$(vgs --noheadings -o vg_free --units g --nosuffix trinity | tr -dc '0-9.')

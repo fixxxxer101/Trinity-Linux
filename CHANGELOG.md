@@ -20,6 +20,12 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- trinity-add-drive is resumable: the already-member check
+  matches on fields (column padding broke the old grep and
+  the check never fired), and a disk that is already a PV
+  skips the wipe/create and picks up at the join - a second
+  pvcreate on an existing PV is what stranded the first
+  docked drive half-joined on 2026-12-26.
 - trinity-finish.sh: ONE pull that does everything left
   after the main build - desktop rules, the Icecast group
   heal, the Sniffnet GUI watcher, and folding a docked
