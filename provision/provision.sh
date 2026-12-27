@@ -182,8 +182,9 @@ layer_tuning() {
   hostnamectl set-hostname "${TRINITY_HOSTNAME:-trinity}" 2>/dev/null
   # Clint's desktop rules (same steps as the standalone
   # trinity-admin-setup.sh - keep the two in step):
-  # autologin on boot, sudo asks once per boot, and an
-  # admin terminal opens at login holding a root shell.
+  # autologin on boot, sudo asks once per boot. (An admin
+  # terminal autostart shipped briefly and was removed
+  # 2026-12-26 at Clint's order: "thats useless.")
   mkdir -p /etc/lightdm/lightdm.conf.d
   printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$USER_NAME" > /etc/lightdm/lightdm.conf.d/60-trinity-autologin.conf
   printf 'Defaults:%s timestamp_timeout=1440\nDefaults:%s !tty_tickets\n' "$USER_NAME" "$USER_NAME" > /tmp/trinity-sudoers
@@ -193,25 +194,9 @@ layer_tuning() {
     warn "sudoers drop-in failed validation - skipped"
   fi
   rm -f /tmp/trinity-sudoers
-  TERM_BIN=""
-  for t in qterminal xfce4-terminal gnome-terminal xterm; do
-    [ -x "/usr/bin/$t" ] && { TERM_BIN="/usr/bin/$t"; break; }
-  done
-  if [ -n "$TERM_BIN" ]; then
-    mkdir -p "$USER_HOME/.config/autostart"
-    cat > "$USER_HOME/.config/autostart/trinity-admin-terminal.desktop" <<AEOF
-[Desktop Entry]
-Type=Application
-Name=Trinity Admin Terminal
-Comment=Root shell, one password prompt per boot
-Exec=$TERM_BIN -e "sudo -i"
-Icon=utilities-terminal
-Terminal=false
-Categories=System;
-X-GNOME-Autostart-enabled=true
-AEOF
-    chown -R "$USER_NAME":"$USER_NAME" "$USER_HOME/.config/autostart"
-  fi
+  # No admin-terminal autostart (removed at Clint's order,
+  # 2026-12-26) - and clear one if an earlier build planted it.
+  rm -f "$USER_HOME/.config/autostart/trinity-admin-terminal.desktop"
   [ "$(hostname)" = "${TRINITY_HOSTNAME:-trinity}" ]
 }
 

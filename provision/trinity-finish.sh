@@ -27,7 +27,7 @@ echo "======================================================"
 
 # ---------- 1. Desktop rules ------------------------------
 echo
-echo "== 1/4  Desktop rules: autologin, sudo-once, admin terminal"
+echo "== 1/4  Desktop rules: autologin, sudo-once"
 mkdir -p /etc/lightdm/lightdm.conf.d
 cat > /etc/lightdm/lightdm.conf.d/60-trinity-autologin.conf <<EOF
 [Seat:*]
@@ -47,26 +47,10 @@ else
   echo "  sudoers validation FAILED - skipped"
 fi
 rm -f "$TMP_SUDO"
-TERM_BIN=""
-for t in qterminal xfce4-terminal gnome-terminal xterm; do
-  [ -x "/usr/bin/$t" ] && { TERM_BIN="/usr/bin/$t"; break; }
-done
-if [ -n "$TERM_BIN" ]; then
-  mkdir -p "$USER_HOME/.config/autostart"
-  cat > "$USER_HOME/.config/autostart/trinity-admin-terminal.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Trinity Admin Terminal
-Comment=Root shell, one password prompt per boot
-Exec=$TERM_BIN -e "sudo -i"
-Icon=utilities-terminal
-Terminal=false
-Categories=System;
-X-GNOME-Autostart-enabled=true
-EOF
-  chown -R "$TARGET_USER":"$TARGET_USER" "$USER_HOME/.config/autostart"
-  echo "  admin terminal autostart: $TERM_BIN"
-fi
+# No admin-terminal autostart (removed at Clint's order,
+# 2026-12-26) - and clear one if an earlier pass planted it.
+rm -f "$USER_HOME/.config/autostart/trinity-admin-terminal.desktop"
+echo "  admin terminal autostart: removed"
 
 # ---------- 2. Icecast heal -------------------------------
 echo

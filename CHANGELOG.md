@@ -20,6 +20,12 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- The admin-terminal autostart is gone (Clint's order,
+  2026-12-26: the boot terminal that asked for a password
+  and dropped to a root shell was "useless"). Autologin
+  and sudo-once-per-boot stay; the finish pass and the
+  branding layer now remove the autostart file if an
+  earlier build planted it.
 - Ollama's store lives on the models volume from birth:
   OLLAMA_MODELS=/trinity/models/ollama in the unit, plus
   RequiresMountsFor so the service never starts against
