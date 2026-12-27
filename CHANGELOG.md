@@ -1,5 +1,22 @@
 # Trinity Linux - Changelog
 
+## v1.2.0 - 2026-12-26
+
+- New tool: Sync Z. A desktop icon that pulls new and
+  changed files from the Z: drive (KingSpec Z5) into
+  Trinity in one click - ComfyUI models to /trinity/models
+  (Trinity's own Ollama folder excluded), the ACE-Step
+  tree to /trinity/knowledge, and the Suno archive into
+  /trinity/music as tagged full mixes under the harvest
+  rules. Incremental (rsync + a music manifest kept outside
+  the music folder, where the AutoDJ would try to decode
+  it) and non-destructive: Z is the source of truth, and
+  the sync adds and updates but never deletes a Trinity
+  copy. Clint's ask the night the first harvest landed:
+  changes made on Z should sync over quickly, not by
+  re-copying 207 GB. The tool is embedded in the
+  provisioner, which plants the icon on every run.
+
 ## v1.1.0 - 2026-12-26 (first build, healed)
 
 - The version bump itself is a fix: the first box's branding
