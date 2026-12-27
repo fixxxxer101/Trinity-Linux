@@ -1,5 +1,19 @@
 # Trinity Linux - Changelog
 
+## v1.5.0 - 2026-12-26
+
+- The player page shows the track's **waveform**: a
+  240-bucket peak envelope drawn on a canvas under the
+  track info, gold for the part already played, dim cyan
+  for what's ahead, tracking the stream position. A small
+  generator (trinity-peaks.py, ffmpeg decode, no model)
+  precomputes the peaks once per song into the
+  now-playing data dir - resumable, and it picks up
+  library additions on re-run; the harvester (v4) serves
+  them in nowplaying.json, noticing a peaks file that
+  lands mid-track. All 183 library tracks were generated
+  the night this shipped.
+
 ## v1.4.1 - 2026-12-26
 
 - The station is renamed **Ghost Righter Radio** (Clint's

@@ -598,7 +598,7 @@ plant_nowplaying() {
   mkdir -p "$USER_HOME/.local/bin" "$USER_HOME/.config/systemd/user" 2>/dev/null || return 0
   cat > "$USER_HOME/.local/bin/trinity-nowplaying.py" <<'NPYEOF'
 #!/usr/bin/env python3
-"""Ghost Righter Radio now-playing harvester (v3).
+"""Ghost Righter Radio now-playing harvester (v4).
 
 Watches the Icecast status JSON for the /stream source's
 current track and publishes everything the listener page
@@ -608,7 +608,9 @@ needs into the Icecast webroot:
                     track, the track's start time on the
                     server clock, its duration, and the
                     track's lyrics with Suno's bracketed
-                    stage directions parsed out
+                    stage directions parsed out, and its
+                    waveform peaks when trinity-peaks.py
+                    has generated them
   cover.jpg       - the track's embedded cover art
 
 The lyrics are shown stationary, as a sheet - there is no
@@ -632,6 +634,9 @@ OUT_PATH = os.environ.get(
     "NOWPLAYING_OUT", "/usr/share/icecast/web/nowplaying.json")
 COVER_PATH = os.environ.get(
     "NOWPLAYING_COVER", "/usr/share/icecast/web/cover.jpg")
+PEAKS_DIR = os.environ.get(
+    "NOWPLAYING_PEAKS",
+    os.path.expanduser("~/.local/share/trinity-nowplaying/peaks"))
 STATUS_URL = os.environ.get(
     "NOWPLAYING_STATUS", "http://127.0.0.1:8000/status-json.xsl")
 POLL_SECONDS = 2
@@ -733,6 +738,24 @@ def current_source():
     return src
 
 
+def peaks_state(entry):
+    """(peaks, mtime) for the entry's waveform file, or
+    (None, None) when trinity-peaks.py has not generated it
+    yet. The mtime lets the poll loop notice a peaks file
+    that lands mid-track."""
+    if not entry:
+        return None, None
+    stem = os.path.splitext(entry["file"])[0]
+    path = os.path.join(PEAKS_DIR, stem + ".peaks.json")
+    try:
+        mtime = os.path.getmtime(path)
+        with open(path, encoding="utf-8") as fh:
+            peaks = json.load(fh).get("peaks")
+        return (peaks or None), mtime
+    except (OSError, ValueError):
+        return None, None
+
+
 def write_cover(entry):
     """Publish the entry's embedded cover art, or clear the
     cover file when the track has none."""
@@ -770,6 +793,8 @@ def main():
     cur_started = 0         # server epoch when first seen
     cur_entry = None
     cur_has_art = False
+    cur_peaks = None
+    cur_peaks_mtime = None
     last_blob = None
     write_warned = False
     while True:
@@ -789,16 +814,21 @@ def main():
                     cur_key = key
                     cur_started = now
                     cur_entry = index.get(norm(title))
+                    cur_peaks, cur_peaks_mtime = peaks_state(cur_entry)
                     cur_has_art, _mime = write_cover(cur_entry)
                     print(f"now-playing: track '{title}' "
                           f"(library: {'yes' if cur_entry else 'no'}, "
                           f"art: {'yes' if cur_has_art else 'no'})",
                           flush=True)
+                if cur_entry:
+                    peaks, mtime = peaks_state(cur_entry)
+                    if mtime != cur_peaks_mtime:
+                        cur_peaks, cur_peaks_mtime = peaks, mtime
                 payload = {
                     "title": title,
                     "artist": artist,
                     "album": "", "genre": "", "year": "",
-                    "track": "", "lyrics": None,
+                    "track": "", "lyrics": None, "peaks": None,
                     "duration": 0, "has_art": False,
                     "found": False,
                     "started": cur_started,
@@ -817,6 +847,7 @@ def main():
                         "duration": cur_entry["duration"],
                         "found": True,
                     })
+                    payload["peaks"] = cur_peaks
                     payload["has_art"] = cur_has_art
             else:
                 if cur_key is not None:
@@ -824,7 +855,7 @@ def main():
                     cur_entry = None
                     write_cover(None)
                 payload = {"title": "", "artist": "", "found": False,
-                           "lyrics": None,
+                           "lyrics": None, "peaks": None,
                            "has_art": False, "started": 0,
                            "listeners": 0, "updated": now}
             blob = json.dumps(payload, ensure_ascii=False)
@@ -860,7 +891,93 @@ RestartSec=5
 [Install]
 WantedBy=default.target
 NPUEOF
-  chmod +x "$USER_HOME/.local/bin/trinity-nowplaying.py" 2>/dev/null
+  cat > "$USER_HOME/.local/bin/trinity-peaks.py" <<'NPEOF'
+#!/usr/bin/env python3
+"""Ghost Righter Radio waveform peaks generator.
+
+Computes a fixed-width peak envelope for every MP3 in the
+music library - 240 buckets of peak amplitude across the
+track, normalized to 1.0 - and writes one small JSON per
+song next to the now-playing harvester's data. The player
+page draws those peaks as the track's waveform with a
+played/unplayed split at the stream position.
+
+Decoding is the ffmpeg CLI to 8 kHz mono float; no model,
+no network. Resumable: songs whose peaks file already
+exists are skipped, so the batch can be re-run any time
+(and picks up library additions the same way).
+"""
+import glob
+import json
+import os
+import struct
+import subprocess
+import sys
+
+MUSIC_DIR = os.environ.get("NOWPLAYING_MUSIC", "/trinity/music")
+OUT_DIR = os.environ.get(
+    "NOWPLAYING_PEAKS",
+    os.path.expanduser("~/.local/share/trinity-nowplaying/peaks"))
+BUCKETS = 240
+RATE = 8000
+
+
+def peaks_for(path):
+    from mutagen.mp3 import MP3
+    duration = round(MP3(path).info.length, 2)
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", path,
+         "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
+        capture_output=True)
+    raw = proc.stdout
+    n = len(raw) // 4
+    if n == 0:
+        return None, duration
+    samples = struct.unpack("<%df" % n, raw[:n * 4])
+    per = n / BUCKETS
+    peaks = []
+    for b in range(BUCKETS):
+        lo = int(b * per)
+        hi = max(lo + 1, int((b + 1) * per))
+        seg = samples[lo:hi]
+        peaks.append(max(abs(min(seg)), abs(max(seg))) if seg else 0.0)
+    top = max(peaks) or 1.0
+    return [round(p / top, 3) for p in peaks], duration
+
+
+def main():
+    os.makedirs(OUT_DIR, exist_ok=True)
+    files = sorted(glob.glob(os.path.join(MUSIC_DIR, "*.mp3")))
+    done = skipped = failed = 0
+    for i, path in enumerate(files, 1):
+        stem = os.path.splitext(os.path.basename(path))[0]
+        out = os.path.join(OUT_DIR, stem + ".peaks.json")
+        if os.path.exists(out):
+            skipped += 1
+            continue
+        try:
+            peaks, duration = peaks_for(path)
+            if peaks is None:
+                print(f"FAIL {i}/{len(files)} {stem}: no audio decoded",
+                      flush=True)
+                failed += 1
+                continue
+            with open(out, "w", encoding="utf-8") as fh:
+                json.dump({"peaks": peaks, "duration": duration}, fh)
+            done += 1
+            print(f"done {i}/{len(files)} {stem}", flush=True)
+        except Exception as exc:
+            print(f"FAIL {i}/{len(files)} {stem}: {exc}", flush=True)
+            failed += 1
+    print(f"peaks: {done} generated, {skipped} already present, "
+          f"{failed} failed, {len(files)} total", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+NPEOF
+  chmod +x "$USER_HOME/.local/bin/trinity-nowplaying.py" "$USER_HOME/.local/bin/trinity-peaks.py" 2>/dev/null
   chown "$USER_NAME":"$USER_NAME" "$USER_HOME/.local/bin/trinity-nowplaying.py" "$USER_HOME/.config/systemd/user/trinity-nowplaying.service" 2>/dev/null
   local uid; uid="$(id -u "$USER_NAME" 2>/dev/null || echo 1000)"
   runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user enable trinity-nowplaying.service >/dev/null 2>&1 || true
@@ -1945,6 +2062,7 @@ UEOF
   #title { font-size:1.35rem; min-height:1.5em; margin-top:.6rem; color:#e8e4d8; }
   #meta { color:#7fd4c1; font-size:.9rem; min-height:1.3em; margin-top:.2rem; }
   #elapsed { color:#5f7186; font-size:.85rem; margin-top:.2rem; min-height:1.2em; }
+  #wave { width:100%; height:64px; margin-top:.9rem; display:none; }
   #listeners { color:#5f7186; font-size:.85rem; margin-top:.2rem; }
   input[type=range] { width:70%; accent-color:#d4af37; }
   #lyricshead { color:#d4af37; letter-spacing:.25em; font-size:.7rem; text-transform:uppercase; margin-top:1.5rem; display:none; }
@@ -1966,6 +2084,7 @@ UEOF
   <div id="title"></div>
   <div id="meta"></div>
   <div id="elapsed"></div>
+  <canvas id="wave" height="64"></canvas>
   <div id="listeners"></div>
   <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume">
   <div id="lyricshead">Lyrics</div>
@@ -2002,6 +2121,27 @@ UEOF
     sec = Math.max(0, Math.floor(sec));
     return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
   }
+  function drawWave() {
+    var cv = document.getElementById('wave');
+    if (!track || !track.peaks || !track.peaks.length) { cv.style.display = 'none'; return; }
+    cv.style.display = 'block';
+    var w = cv.clientWidth, h = cv.clientHeight || 64;
+    if (cv.width !== w) cv.width = w;
+    if (cv.height !== h) cv.height = h;
+    var ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    var n = track.peaks.length;
+    var frac = 0;
+    if (track.started && track.duration) {
+      frac = Math.min(1, Math.max(0, (Date.now() / 1000 - track.started) / track.duration));
+    }
+    var bw = w / n;
+    for (var i = 0; i < n; i++) {
+      var bh = Math.max(1, track.peaks[i] * (h - 4));
+      ctx.fillStyle = (i / n <= frac) ? '#d4af37' : 'rgba(73,182,192,0.45)';
+      ctx.fillRect(i * bw, (h - bh) / 2, Math.max(1, bw - 1), bh);
+    }
+  }
   function tick() {
     var el = document.getElementById('elapsed');
     if (track && track.started && track.duration) {
@@ -2009,6 +2149,7 @@ UEOF
     } else {
       el.textContent = '';
     }
+    drawWave();
   }
   setInterval(tick, 500);
 
@@ -2037,6 +2178,7 @@ UEOF
       d.artist && d.title ? (d.artist + ' - ' + d.title) : (d.title || '');
     document.getElementById('meta').textContent =
       [d.album, d.genre, d.year].filter(function(x) { return x; }).join('  \u2022  ');
+    drawWave();
     var ly = document.getElementById('lyrics');
     var lh = document.getElementById('lyricshead');
     var nl = document.getElementById('nolyrics');

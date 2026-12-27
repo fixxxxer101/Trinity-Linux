@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ghost Righter Radio now-playing harvester (v3).
+"""Ghost Righter Radio now-playing harvester (v4).
 
 Watches the Icecast status JSON for the /stream source's
 current track and publishes everything the listener page
@@ -9,7 +9,9 @@ needs into the Icecast webroot:
                     track, the track's start time on the
                     server clock, its duration, and the
                     track's lyrics with Suno's bracketed
-                    stage directions parsed out
+                    stage directions parsed out, and its
+                    waveform peaks when trinity-peaks.py
+                    has generated them
   cover.jpg       - the track's embedded cover art
 
 The lyrics are shown stationary, as a sheet - there is no
@@ -33,6 +35,9 @@ OUT_PATH = os.environ.get(
     "NOWPLAYING_OUT", "/usr/share/icecast/web/nowplaying.json")
 COVER_PATH = os.environ.get(
     "NOWPLAYING_COVER", "/usr/share/icecast/web/cover.jpg")
+PEAKS_DIR = os.environ.get(
+    "NOWPLAYING_PEAKS",
+    os.path.expanduser("~/.local/share/trinity-nowplaying/peaks"))
 STATUS_URL = os.environ.get(
     "NOWPLAYING_STATUS", "http://127.0.0.1:8000/status-json.xsl")
 POLL_SECONDS = 2
@@ -134,6 +139,24 @@ def current_source():
     return src
 
 
+def peaks_state(entry):
+    """(peaks, mtime) for the entry's waveform file, or
+    (None, None) when trinity-peaks.py has not generated it
+    yet. The mtime lets the poll loop notice a peaks file
+    that lands mid-track."""
+    if not entry:
+        return None, None
+    stem = os.path.splitext(entry["file"])[0]
+    path = os.path.join(PEAKS_DIR, stem + ".peaks.json")
+    try:
+        mtime = os.path.getmtime(path)
+        with open(path, encoding="utf-8") as fh:
+            peaks = json.load(fh).get("peaks")
+        return (peaks or None), mtime
+    except (OSError, ValueError):
+        return None, None
+
+
 def write_cover(entry):
     """Publish the entry's embedded cover art, or clear the
     cover file when the track has none."""
@@ -171,6 +194,8 @@ def main():
     cur_started = 0         # server epoch when first seen
     cur_entry = None
     cur_has_art = False
+    cur_peaks = None
+    cur_peaks_mtime = None
     last_blob = None
     write_warned = False
     while True:
@@ -190,16 +215,21 @@ def main():
                     cur_key = key
                     cur_started = now
                     cur_entry = index.get(norm(title))
+                    cur_peaks, cur_peaks_mtime = peaks_state(cur_entry)
                     cur_has_art, _mime = write_cover(cur_entry)
                     print(f"now-playing: track '{title}' "
                           f"(library: {'yes' if cur_entry else 'no'}, "
                           f"art: {'yes' if cur_has_art else 'no'})",
                           flush=True)
+                if cur_entry:
+                    peaks, mtime = peaks_state(cur_entry)
+                    if mtime != cur_peaks_mtime:
+                        cur_peaks, cur_peaks_mtime = peaks, mtime
                 payload = {
                     "title": title,
                     "artist": artist,
                     "album": "", "genre": "", "year": "",
-                    "track": "", "lyrics": None,
+                    "track": "", "lyrics": None, "peaks": None,
                     "duration": 0, "has_art": False,
                     "found": False,
                     "started": cur_started,
@@ -218,6 +248,7 @@ def main():
                         "duration": cur_entry["duration"],
                         "found": True,
                     })
+                    payload["peaks"] = cur_peaks
                     payload["has_art"] = cur_has_art
             else:
                 if cur_key is not None:
@@ -225,7 +256,7 @@ def main():
                     cur_entry = None
                     write_cover(None)
                 payload = {"title": "", "artist": "", "found": False,
-                           "lyrics": None,
+                           "lyrics": None, "peaks": None,
                            "has_art": False, "started": 0,
                            "listeners": 0, "updated": now}
             blob = json.dumps(payload, ensure_ascii=False)
