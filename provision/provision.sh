@@ -980,6 +980,10 @@ layer_radio() {
       ICEWEB=/usr/share/icecast/web
       ICEADMIN=/usr/share/icecast/admin
       id icecast2 >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin icecast2
+      # The XML's changeowner names group "icecast" (the
+      # Debian package creates it; a source build does not)
+      # - without it the server dies on startup.
+      getent group icecast >/dev/null 2>&1 || groupadd --system icecast
       mkdir -p /etc/icecast2 /var/log/icecast2
       chown icecast2 /var/log/icecast2 2>/dev/null
       if [ ! -f /etc/systemd/system/icecast2.service ] && [ ! -f /lib/systemd/system/icecast2.service ]; then
@@ -1414,7 +1418,7 @@ ALL_LAYERS="tuning base models security sdr maker dev media ai control imagegen 
 MISSING=""
 for l in $ALL_LAYERS; do [ -f "$STATE/$l.done" ] || MISSING="$MISSING $l"; done
 
-TRINITY_VERSION=$(cat /opt/trinity/trinity-version.txt 2>/dev/null || cat /opt/trinity/VERSION 2>/dev/null || echo "1.0.0")
+TRINITY_VERSION=$(cat /opt/trinity/VERSION 2>/dev/null || cat /opt/trinity/trinity-version.txt 2>/dev/null || echo "1.0.0")
 KALI_BASE=$(cat /opt/trinity/kali-base.txt 2>/dev/null || echo "rolling")
 CODE_MODEL=$(cat /opt/trinity/code-model.txt 2>/dev/null || echo "?")
 CHAT_MODEL=$(cat /opt/trinity/chat-model.txt 2>/dev/null || echo "?")

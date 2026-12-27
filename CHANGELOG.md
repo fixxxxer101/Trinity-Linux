@@ -20,6 +20,14 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- First full-completion heal round (verified live on the
+  first finished box): the source-built Icecast died on
+  the XML's changeowner group "icecast", which only the
+  Debian package creates - the fallback now creates it.
+  And the completion version refresh read the branding
+  era's trinity-version.txt ahead of the live VERSION
+  file, so a healed box kept its old papers; precedence
+  swapped.
 - Clint's desktop rules, baked into the tuning layer and
   shipped standalone as trinity-admin-setup.sh for boxes
   already built: LightDM autologin on boot, sudo asks
