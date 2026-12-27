@@ -514,7 +514,7 @@ layer_models() {
     local uuid
     uuid=$(blkid -s UUID -o value "/dev/trinity/$1" 2>/dev/null)
     if [ -n "$uuid" ] && ! grep -q "$uuid" /etc/fstab; then
-      echo "UUID=$uuid $3 ext4 defaults 0 2" >> /etc/fstab
+      echo "UUID=$uuid $3 ext4 defaults,nofail,x-systemd.automount 0 2" >> /etc/fstab
     fi
     mountpoint -q "$3" || mount "$3" 2>/dev/null || warn "mount $3 failed"
   }

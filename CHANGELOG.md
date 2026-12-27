@@ -20,6 +20,13 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- Pool volumes now mount via systemd automount (fstab:
+  defaults,nofail,x-systemd.automount). On the first live
+  box a slow USB dock lost the boot race - the thin pool
+  activated after the mount units had already failed, so
+  /trinity/* sat unmounted for the whole boot and the box
+  looked "almost full" at its 57G root. Automount mounts
+  on first touch, whenever the device actually arrives.
 - Remote layer: Tailscale joins with --accept-dns=false
   (both the authkey path and the Join Tailscale shortcut).
   Tailscale is transport, not the box's phone book - its
