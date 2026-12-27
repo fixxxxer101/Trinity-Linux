@@ -20,6 +20,11 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- trinity-finish.sh: ONE pull that does everything left
+  after the main build - desktop rules, the Icecast group
+  heal, the Sniffnet GUI watcher, and folding a docked
+  drive into the pool - spawned on the owner's own screen
+  over SSH so he watches it and answers its prompts.
 - First full-completion heal round (verified live on the
   first finished box): the source-built Icecast died on
   the XML's changeowner group "icecast", which only the
