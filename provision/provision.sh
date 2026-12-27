@@ -670,6 +670,7 @@ layer_ai() {
 [Unit]
 Description=Ollama Service
 After=network-online.target
+RequiresMountsFor=/trinity/models
 
 [Service]
 ExecStart=/usr/bin/ollama serve
@@ -679,15 +680,21 @@ Restart=always
 RestartSec=3
 Environment="HOME=/usr/share/ollama"
 Environment="OLLAMA_HOST=127.0.0.1:11434"
+Environment="OLLAMA_MODELS=/trinity/models/ollama"
 
 [Install]
 WantedBy=default.target
 OLEOF
+  # The store lives on the models volume, not the system
+  # drive (learned live 2026-12-26: the default store put
+  # ~13.5 GB of weights on the 57 GB root and squeezed it).
+  mkdir -p /trinity/models/ollama
+  chown ollama:ollama /trinity/models/ollama
   systemctl daemon-reload
   systemctl enable --now ollama 2>/dev/null
   # Link Ollama's store into the shared models folder (one folder total)
   mkdir -p "$USER_HOME/models"
-  ln -sfn /usr/share/ollama/.ollama/models "$USER_HOME/models/ollama" 2>/dev/null
+  ln -sfn /trinity/models/ollama "$USER_HOME/models/ollama" 2>/dev/null
   chown -h "$USER_NAME":"$USER_NAME" "$USER_HOME/models/ollama" 2>/dev/null
   for i in $(seq 1 24); do curl -fs http://127.0.0.1:11434/api/version >/dev/null 2>&1 && break; sleep 5; done
   # Model downloads are the build's heaviest weight, and they

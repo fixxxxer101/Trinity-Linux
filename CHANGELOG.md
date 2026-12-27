@@ -20,6 +20,11 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- Ollama's store lives on the models volume from birth:
+  OLLAMA_MODELS=/trinity/models/ollama in the unit, plus
+  RequiresMountsFor so the service never starts against
+  the unmounted directory. The default store had put
+  ~13.5 GB of weights on the live box's 57 GB root.
 - Pool volumes now mount via systemd automount (fstab:
   defaults,nofail,x-systemd.automount). On the first live
   box a slow USB dock lost the boot race - the thin pool
