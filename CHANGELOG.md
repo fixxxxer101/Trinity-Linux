@@ -20,6 +20,11 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- Harbor mount name: input.harbor's first argument IS the
+  mountpoint on this Liquidsoap - "live" registered /live
+  and Mixxx (connecting to /stream) got a 404. The harbor
+  is named "stream" so the DJ's existing /stream setting
+  is the door. Caught live on the first box.
 - The station is ONE station now: the AutoDJ lives inside
   it via a Liquidsoap harbor (port 8005). Mixxx connects
   to the harbor and takes over the player on /stream;

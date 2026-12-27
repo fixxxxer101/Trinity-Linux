@@ -1145,7 +1145,7 @@ RDEOF
 # build ran the AutoDJ on its own /autodj mount with an
 # Icecast fallback - two addresses, and listeners landed on
 # the wrong one. The harbor is the fix.)
-live = input.harbor("live", port=8005, password="$SRC_PW")
+live = input.harbor("stream", port=8005, password="$SRC_PW")
 music = playlist(mode="randomize", reload_mode="watch", "/trinity/music")
 music = crossfade(music)
 radio = fallback(track_sensitive=false, [live, music])
