@@ -20,6 +20,14 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- Remote layer: Tailscale joins with --accept-dns=false
+  (both the authkey path and the Join Tailscale shortcut).
+  Tailscale is transport, not the box's phone book - its
+  DNS takeover fought NetworkManager on the first live box
+  and left resolv.conf with no nameserver at all: tailnet
+  up, web dead. Existing boxes: tailscale set
+  --accept-dns=false, then bounce the Wi-Fi connection so
+  NetworkManager rewrites resolv.conf.
 - trinity-add-drive is resumable: the already-member check
   matches on fields (column padding broke the old grep and
   the check never fired), and a disk that is already a PV

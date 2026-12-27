@@ -1265,7 +1265,11 @@ layer_remote() {
   curl -fsSL https://tailscale.com/install.sh | sh || warn "tailscale install failed"
   systemctl enable --now tailscaled 2>/dev/null
   if [ -n "${TRINITY_TAILSCALE_KEY:-}" ]; then
-    tailscale up --authkey "$TRINITY_TAILSCALE_KEY" --ssh --hostname "${TRINITY_HOSTNAME:-trinity}" \
+    # --accept-dns=false: Tailscale is transport, not the
+    # box's phone book. Its DNS takeover fought
+    # NetworkManager on 2026-12-26 and left resolv.conf
+    # with no nameserver at all - tailnet up, web dead.
+    tailscale up --authkey "$TRINITY_TAILSCALE_KEY" --ssh --accept-dns=false --hostname "${TRINITY_HOSTNAME:-trinity}" \
       || warn "tailscale up failed - join from the desktop shortcut instead"
   else
     mkdir -p "$USER_HOME/Desktop"
@@ -1273,7 +1277,7 @@ layer_remote() {
 [Desktop Entry]
 Type=Application
 Name=Join Tailscale
-Exec=sudo tailscale up --ssh
+Exec=sudo tailscale up --ssh --accept-dns=false
 Icon=network-vpn
 Terminal=true
 Categories=Network;
