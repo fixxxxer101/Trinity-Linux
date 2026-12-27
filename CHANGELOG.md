@@ -20,6 +20,18 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- The station is ONE station now: the AutoDJ lives inside
+  it via a Liquidsoap harbor (port 8005). Mixxx connects
+  to the harbor and takes over the player on /stream;
+  disconnecting hands it back to the AutoDJ. The old
+  two-mount design (AutoDJ on /autodj, Icecast fallback)
+  left listeners stranded on the wrong mount - Clint
+  caught it live. Icecast carries a single /stream mount.
+- ComfyUI's extra_model_paths pointed at ~/models, which
+  is a real root-owned folder on the first box, not the
+  shared store - ComfyUI saw none of the harvested models.
+  It now points at /trinity/models with the full folder
+  list under the names the library actually uses.
 - New portal layer: a Vesper-Gate-style service page on
   port 80 (Trinity Radio, the direct stream, AI Chat,
   ComfyUI, station status), no login - the box is only

@@ -856,15 +856,33 @@ layer_imagegen() {
     fi
     cat > "$IMG_DIR/ComfyUI/extra_model_paths.yaml" <<YEOF
 trinity_shared:
-  base_path: $USER_HOME/models
+  base_path: /trinity/models
   checkpoints: checkpoints
   loras: loras
   vae: vae
+  vae_approx: vae_approx
   controlnet: controlnet
   embeddings: embeddings
-  upscale_models: upscale-models
+  upscale_models: upscale_models
   clip: clip
-  text_encoders: text-encoders
+  clip_vision: clip_vision
+  text_encoders: text_encoders
+  diffusion_models: diffusion_models
+  unet: unet
+  style_models: style_models
+  photomaker: photomaker
+  hypernetworks: hypernetworks
+  gligen: gligen
+  detection: detection
+  latent_upscale_models: latent_upscale_models
+  model_patches: model_patches
+  audio_encoders: audio_encoders
+  background_removal: background_removal
+  frame_interpolation: frame_interpolation
+  geometry_estimation: geometry_estimation
+  optical_flow: optical_flow
+  diffusers: diffusers
+  configs: configs
 YEOF
     chown "$USER_NAME":"$USER_NAME" "$IMG_DIR/ComfyUI/extra_model_paths.yaml" 2>/dev/null
     cat > /etc/systemd/system/comfyui.service <<CEOF
@@ -1038,12 +1056,6 @@ UEOF
   <mount type="normal">
     <mount-name>/stream</mount-name>
     <public>0</public>
-    <fallback-mount>/autodj</fallback-mount>
-    <fallback-override>1</fallback-override>
-  </mount>
-  <mount type="normal">
-    <mount-name>/autodj</mount-name>
-    <public>0</public>
   </mount>
   <fileserve>1</fileserve>
   <paths>
@@ -1126,14 +1138,22 @@ RDEOF
   chown -R "$USER_NAME":"$USER_NAME" /trinity/music
   mkdir -p /etc/liquidsoap
   cat > /etc/liquidsoap/trinity-radio.liq <<LIQEOF
-# Trinity Radio AutoDJ
+# Trinity Radio - ONE station. The AutoDJ lives inside the
+# station: a live DJ (Mixxx) connects to the harbor on port
+# 8005 and takes over the player; on disconnect the AutoDJ
+# takes it back. Listeners never change address. (The first
+# build ran the AutoDJ on its own /autodj mount with an
+# Icecast fallback - two addresses, and listeners landed on
+# the wrong one. The harbor is the fix.)
+live = input.harbor("live", port=8005, password="$SRC_PW")
 music = playlist(mode="randomize", reload_mode="watch", "/trinity/music")
-radio = crossfade(music)
+music = crossfade(music)
+radio = fallback(track_sensitive=false, [live, music])
 radio = fallback(track_sensitive=false, [radio, blank()])
 output.icecast($ENC,
   host="localhost", port=8000,
-  password="$SRC_PW", mount="/autodj",
-  name="Trinity Radio AutoDJ", description="Trinity Radio - AutoDJ",
+  password="$SRC_PW", mount="/stream",
+  name="Trinity Radio", description="Trinity Radio - AutoDJ and live",
   public=false, radio)
 LIQEOF
   chown "$USER_NAME":"$USER_NAME" /etc/liquidsoap/trinity-radio.liq
