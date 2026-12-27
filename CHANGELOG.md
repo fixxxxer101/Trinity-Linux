@@ -20,6 +20,12 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- New portal layer: a Vesper-Gate-style service page on
+  port 80 (Trinity Radio, the direct stream, AI Chat,
+  ComfyUI, station status), no login - the box is only
+  reached through private doors. Tile links follow the
+  address the page was reached at, so the same page works
+  from localhost, the LAN, and the tailnet.
 - The radio layer seeded its README inside /trinity/music,
   where the AutoDJ playlist tries to decode every file -
   the .txt wedged the request queue and silenced the

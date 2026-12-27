@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trinity Portal</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #000 url('splash.png') center center / cover no-repeat fixed;
+    color: #d9e6e6;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  .veil {
+    background: rgba(0,0,0,0.78);
+    min-height: 100vh;
+    padding: 48px 20px 40px;
+  }
+  header { text-align: center; margin-bottom: 40px; }
+  header h1 {
+    font-size: 44px; letter-spacing: 10px; font-weight: 600;
+    color: #f2cc7d; text-transform: uppercase;
+  }
+  header p {
+    margin-top: 8px; font-size: 15px; letter-spacing: 3px;
+    color: #49b6c0; text-transform: uppercase;
+  }
+  .grid {
+    display: grid; gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    max-width: 1000px; margin: 0 auto;
+  }
+  a.tile {
+    display: block; text-decoration: none; color: #d9e6e6;
+    background: rgba(10, 16, 18, 0.88);
+    border: 1px solid rgba(73, 182, 192, 0.35);
+    border-radius: 10px; padding: 22px 20px;
+    transition: border-color .15s, transform .15s, background .15s;
+  }
+  a.tile:hover {
+    border-color: #f2cc7d; transform: translateY(-2px);
+    background: rgba(16, 24, 26, 0.95);
+  }
+  .glyph { font-size: 30px; color: #49b6c0; line-height: 1; }
+  .tile h2 { font-size: 19px; margin: 12px 0 6px; color: #fff; font-weight: 600; }
+  .tile p { font-size: 13.5px; line-height: 1.45; color: #9fb4b4; }
+  .port {
+    display: inline-block; margin-top: 12px; font-size: 11.5px;
+    letter-spacing: 1.5px; color: #f2cc7d;
+    border: 1px solid rgba(242, 204, 125, 0.4);
+    padding: 2px 8px; border-radius: 20px;
+  }
+  footer {
+    text-align: center; margin-top: 44px;
+    font-size: 12px; letter-spacing: 2px; color: #5f7373;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+<div class="veil">
+  <header>
+    <h1>Trinity</h1>
+    <p>Service Portal</p>
+  </header>
+  <div class="grid">
+    <a class="tile" data-port="8000" data-path="/listen.html" href="#">
+      <div class="glyph">&#9836;</div>
+      <h2>Trinity Radio</h2>
+      <p>The station player. The AutoDJ shuffles the whole music library, live.</p>
+      <span class="port">Port 8000</span>
+    </a>
+    <a class="tile" data-port="8000" data-path="/stream" href="#">
+      <div class="glyph">&#9654;</div>
+      <h2>Radio Stream</h2>
+      <p>The direct stream address, for VLC and other players.</p>
+      <span class="port">Port 8000</span>
+    </a>
+    <a class="tile" data-port="3000" data-path="/" href="#">
+      <div class="glyph">&#9673;</div>
+      <h2>AI Chat</h2>
+      <p>Open WebUI — talk to the local models running on this machine.</p>
+      <span class="port">Port 3000</span>
+    </a>
+    <a class="tile" data-port="8188" data-path="/" href="#">
+      <div class="glyph">&#9635;</div>
+      <h2>ComfyUI</h2>
+      <p>Image generation with the full harvested model library.</p>
+      <span class="port">Port 8188</span>
+    </a>
+    <a class="tile" data-port="8000" data-path="/" href="#">
+      <div class="glyph">&#9702;</div>
+      <h2>Station Status</h2>
+      <p>Icecast status — what's on air, mounts, and listeners.</p>
+      <span class="port">Port 8000</span>
+    </a>
+  </div>
+  <footer>Trinity Linux &middot; private &middot; tailnet only</footer>
+</div>
+<script>
+  // Links follow whatever address this page was reached at -
+  // localhost, LAN, or the tailnet - so the portal works from
+  // every door into the box.
+  var host = window.location.hostname;
+  document.querySelectorAll('a.tile').forEach(function (a) {
+    a.href = 'http://' + host + ':' + a.dataset.port + a.dataset.path;
+  });
+</script>
+</body>
+</html>

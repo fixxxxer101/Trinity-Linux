@@ -1439,6 +1439,32 @@ VEOF
 #  models + radio - defined below their calls - could never
 #  execute. One list, at the end, in canonical order.)
 # ============================================================
+#  LAYER: portal - a Vesper-Gate-style service page on
+#  port 80 (no login; the box is reached through private
+#  doors only). nginx was already on the first box serving
+#  the Debian default page; this layer claims its index.
+# ============================================================
+layer_portal() {
+  say "Portal: service page on port 80"
+  command -v nginx >/dev/null 2>&1 || apt-get install -y nginx || warn "nginx install failed"
+  mkdir -p /var/www/html
+  if [ -f /opt/trinity/src/portal/index.html ]; then
+    if [ -f /var/www/html/index.html ] && [ ! -f /var/www/html/index.html.pre-trinity ]; then
+      cp /var/www/html/index.html /var/www/html/index.html.pre-trinity
+    fi
+    cp /opt/trinity/src/portal/index.html /var/www/html/index.html
+    cp /usr/share/trinity/splash.png /var/www/html/splash.png 2>/dev/null
+    chmod 644 /var/www/html/index.html
+    systemctl enable nginx 2>/dev/null
+    systemctl restart nginx 2>/dev/null || warn "nginx restart failed"
+    curl -s --max-time 5 http://127.0.0.1/ | grep -qm1 "Trinity Portal" \
+      && ok "portal answering on port 80" || warn "portal not answering on port 80"
+  else
+    warn "portal page missing from the repo checkout - skipped"
+  fi
+}
+
+# ============================================================
 write_status_note
 plant_build_shortcut
 
@@ -1457,6 +1483,7 @@ run_layer rf       layer_rf
 run_layer radio    layer_radio
 run_layer remote   layer_remote
 run_layer branding layer_branding
+run_layer portal   layer_portal
 
 # ============================================================
 #  FLOW CONTROL - is every step stamped?
