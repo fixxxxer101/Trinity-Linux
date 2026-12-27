@@ -20,6 +20,11 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- The radio layer seeded its README inside /trinity/music,
+  where the AutoDJ playlist tries to decode every file -
+  the .txt wedged the request queue and silenced the
+  station on the first box. The README now lands on the
+  pool root instead; the music folder holds music only.
 - Kali's own /etc/default/grub.d/kali-themes.cfg was
   countermanding the boot branding (it is sourced after
   /etc/default/grub and forced the Kali theme at

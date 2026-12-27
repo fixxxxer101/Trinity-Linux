@@ -1112,7 +1112,12 @@ XEOF
   # ~/Music to it). The AutoDJ reads it directly - one spot,
   # not ten trees deep.
   mkdir -p /trinity/music
-  cat > /trinity/music/README.txt <<'RDEOF'
+  # NOTE: this README must NOT land inside /trinity/music
+  # itself - the AutoDJ playlist tries to decode every file
+  # in that folder and a .txt wedges its request queue (hit
+  # live on the first box, 2026-12-26). It lives one level
+  # up, on the pool root.
+  cat > /trinity/README-music.txt <<'RDEOF'
 This is the ONE music folder for the whole system - its own
 partition (/trinity/music), and ~/Music points here too, so every
 app's library is this same folder. The radio AutoDJ shuffles from
