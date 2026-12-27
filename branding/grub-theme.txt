@@ -1,0 +1,26 @@
+# Trinity Linux GRUB theme - colors matched to the load
+# screen itself: black field, cyan glow (#49b6c0) sampled
+# from the splash artwork's circuit light. Installed by
+# the branding layer as
+# /usr/share/grub/themes/trinity/theme.txt.
+title-text: "Trinity Linux"
+title-font: "Unicode Regular 24"
+title-color: "#49b6c0"
+desktop-image: "splash.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#000000"
+terminal-font: "Unicode Regular 16"
+
++ boot_menu {
+    left = 22%
+    width = 56%
+    top = 56%
+    height = 34%
+    item_font = "Unicode Regular 16"
+    item_color = "#d9e6e6"
+    selected_item_font = "Unicode Regular 16"
+    selected_item_color = "#05070a"
+    item_height = 42
+    item_spacing = 8
+    selected_item_pixmap_style = "selected_*.png"
+}

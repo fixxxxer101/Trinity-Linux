@@ -1349,6 +1349,22 @@ PSEOF
   grep -q '^GRUB_BACKGROUND=' /etc/default/grub \
     && sed -i 's|^GRUB_BACKGROUND=.*|GRUB_BACKGROUND="/usr/share/trinity/splash.png"|' /etc/default/grub \
     || echo 'GRUB_BACKGROUND="/usr/share/trinity/splash.png"' >> /etc/default/grub
+  # A real GRUB theme in Trinity colors (bronze on black,
+  # sampled from the splash artwork) with the splash as the
+  # background - while a stock theme is active it overrides
+  # GRUB_BACKGROUND, which is how the first box kept the
+  # blue-and-white menu Clint rejected.
+  if [ -f /opt/trinity/branding/grub-theme.txt ]; then
+    mkdir -p /usr/share/grub/themes/trinity
+    cp /opt/trinity/branding/splash.png /usr/share/grub/themes/trinity/splash.png 2>/dev/null
+    for s in c n s e w ne nw se sw; do
+      cp "/opt/trinity/branding/selected_$s.png" "/usr/share/grub/themes/trinity/selected_$s.png" 2>/dev/null
+    done
+    cp /opt/trinity/branding/grub-theme.txt /usr/share/grub/themes/trinity/theme.txt
+    grep -q '^GRUB_THEME=' /etc/default/grub \
+      && sed -i 's|^GRUB_THEME=.*|GRUB_THEME="/usr/share/grub/themes/trinity/theme.txt"|' /etc/default/grub \
+      || echo 'GRUB_THEME="/usr/share/grub/themes/trinity/theme.txt"' >> /etc/default/grub
+  fi
   update-grub 2>/dev/null
   update-initramfs -u 2>/dev/null
   if [ -f /etc/lightdm/lightdm-gtk-greeter.conf ]; then

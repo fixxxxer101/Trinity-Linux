@@ -20,6 +20,14 @@
   pattern, applied to the updater itself). One manual fetch
   bootstraps the stub onto the first box; every box after
   that self-updates.
+- The boot menu wears a real Trinity GRUB theme: colors
+  matched to the load screen itself - black field, cyan
+  glow (#49b6c0) sampled from the splash artwork's circuit
+  light, the splash itself as the menu background, a cyan
+  highlight bar on the selected entry. A stock theme was overriding
+  GRUB_BACKGROUND, which is why the menu stayed blue and
+  white. Theme assets ship in branding/ (grub-theme.txt +
+  selected_* slices) through the seed like the other art.
 - Boot branding actually lands now: the Plymouth splash
   is drawn cover-fit fullscreen (the old script shrank the
   1920x1080 artwork to 62% height as if it were a logo -

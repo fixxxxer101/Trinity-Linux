@@ -96,7 +96,7 @@ cp "$SRC/VERSION" /opt/trinity/VERSION
 # the box instead of the box re-running its staged copy.
 cp "$SRC/update/trinity-update-stub.sh" /opt/trinity/update.sh
 chmod +x /opt/trinity/provision.sh /opt/trinity/update.sh
-for img in splash wallpaper bar bar-bg; do
+for img in splash wallpaper bar bar-bg selected_c selected_n selected_s selected_e selected_w selected_ne selected_nw selected_se selected_sw; do
   [ -f "$SRC/branding/$img.png.b64" ] && base64 -d "$SRC/branding/$img.png.b64" > "/opt/trinity/branding/$img.png"
 done
 # Which Kali release are we sitting on? (os-release is still Kali's here.)
