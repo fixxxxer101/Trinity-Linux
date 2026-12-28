@@ -91,7 +91,7 @@ write_status_note() {
   {
     echo "TRINITY LINUX - build in progress  ($(date))"
     echo
-    for l in tuning base models security sdr maker dev media ai control imagegen rf radio remote branding; do
+    for l in tuning base models security sdr maker dev media ai control imagegen rf radio remote branding rescue; do
       if [ -f "$STATE/$l.done" ]; then echo "  [done]    $l"; else echo "  [pending] $l"; fi
     done
     echo
@@ -2479,6 +2479,219 @@ plant_build_shortcut
 plant_zsync_shortcut
 plant_nowplaying
 
+# ---------- Layer: desktop rescue button ----------
+# The next-song key (KEY_NEXTSONG, beside the airplane key on
+# this laptop's F-row) runs the desktop rescue: kill stuck
+# glycin thumbnail loaders, restart/relaunch xfce4-panel,
+# reload xfdesktop, relaunch xfwm4 if it died. A root service
+# watches every input device passively - no grab. (The
+# airplane key itself is firmware-swallowed on this machine
+# and never reaches Linux - three captures proved it,
+# 2026-12-27 - which is why the trigger is its neighbor.)
+layer_rescue() {
+  cat > /usr/local/bin/trinity-desktop-rescue.sh <<'RESCUESHEOF'
+#!/bin/bash
+# trinity-desktop-rescue.sh - unstick a frozen Xfce desktop.
+#
+# What it does, in order:
+#   1. Kills glycin image loaders that are actually stuck (pegging a
+#      core, or alive far longer than a thumbnail load ever takes).
+#      Healthy loaders doing normal icon work are left alone.
+#   2. Restarts xfce4-panel - or relaunches it if it died (that was
+#      the "taskbar is gone" half of the 2026-12-27 freeze).
+#   3. Reloads xfdesktop, or relaunches it if it died.
+#   4. Relaunches xfwm4 if it died (windows lose their frames
+#      without it).
+#
+# Runs as the session user or as root (the rescue-button service
+# runs it as root; the session steps drop to the session user).
+# Every run appends a dated record to /tmp/trinity-desktop-rescue.log.
+
+SESSION_USER="gh0st"
+SESSION_UID="1000"
+LOG="/tmp/trinity-desktop-rescue.log"
+DISP=":0"
+XRUN="/run/user/${SESSION_UID}"
+BUS="unix:path=/run/user/${SESSION_UID}/bus"
+
+log() { echo "$(date '+%F %T') rescue: $*" >> "$LOG"; }
+
+as_user() {
+    if [ "$(id -un)" = "$SESSION_USER" ]; then
+        env DISPLAY="$DISP" XDG_RUNTIME_DIR="$XRUN" \
+            DBUS_SESSION_BUS_ADDRESS="$BUS" "$@"
+    else
+        runuser -u "$SESSION_USER" -- env DISPLAY="$DISP" \
+            XDG_RUNTIME_DIR="$XRUN" \
+            DBUS_SESSION_BUS_ADDRESS="$BUS" "$@"
+    fi
+}
+
+log "run started (invoked by $(id -un))"
+
+# 1. Stuck glycin loaders: >50% of a core, or >60 seconds old.
+stuck=$(ps -eo pid,pcpu,etimes,comm --no-headers \
+        | awk '$4 ~ /^glycin/ && ($2 > 50 || $3 > 60) {print $1}')
+if [ -n "$stuck" ]; then
+    kill $stuck 2>/dev/null
+    log "killed stuck glycin loaders: $(echo $stuck | tr '\n' ' ')"
+else
+    log "no stuck glycin loaders"
+fi
+
+# 2. Panel (the taskbar).
+if pgrep -u "$SESSION_USER" -x xfce4-panel >/dev/null; then
+    as_user xfce4-panel --restart >/dev/null 2>&1
+    log "xfce4-panel restarted"
+else
+    as_user setsid nohup xfce4-panel >/dev/null 2>&1 &
+    log "xfce4-panel was dead - relaunched"
+fi
+
+# 3. Desktop icons.
+if pgrep -u "$SESSION_USER" -x xfdesktop >/dev/null; then
+    as_user xfdesktop --reload >/dev/null 2>&1
+    log "xfdesktop reloaded"
+else
+    as_user setsid nohup xfdesktop >/dev/null 2>&1 &
+    log "xfdesktop was dead - relaunched"
+fi
+
+# 4. Window manager.
+if ! pgrep -u "$SESSION_USER" -x xfwm4 >/dev/null; then
+    as_user setsid nohup xfwm4 >/dev/null 2>&1 &
+    log "xfwm4 was dead - relaunched"
+fi
+
+log "run finished"
+RESCUESHEOF
+  chmod +x /usr/local/bin/trinity-desktop-rescue.sh
+  mkdir -p /usr/local/lib
+  cat > /usr/local/lib/trinity-rescue-button.py <<'BUTTONPYEOF'
+#!/usr/bin/env python3
+"""trinity-rescue-button.py - the next-song key is the desktop
+rescue button.
+
+Watches every input device (passively - no grab, nothing is
+swallowed or passed through) for a press of KEY_NEXTSONG (163),
+the media key beside the airplane key on this laptop's F-row:
+
+  KEY_NEXTSONG press -> run /usr/local/bin/trinity-desktop-rescue.sh
+
+Why not the airplane key itself: three captures (input layer,
+rfkill, kernel log) proved the bare airplane press never
+reaches Linux on this machine - the firmware keeps it - and
+Fn+airplane is just F12. The next-song key is a real, visible
+key whose own side effect (a "next track" nudge to whatever
+player has focus) is harmless.
+
+Why no grab: a passive evdev watcher sees every press in
+parallel with the desktop, so nothing can beat it to the key,
+and a watcher bug can never eat the keyboard - the worst case
+is it stops noticing presses.
+
+Runs as root under systemd (trinity-rescue-button.service).
+Stdlib only - this box has no python3-evdev.
+"""
+import os
+import select
+import struct
+import subprocess
+import sys
+import time
+
+RESCUE = "/usr/local/bin/trinity-desktop-rescue.sh"
+KEY_NEXTSONG = 163
+EV_KEY = 0x01
+EVENT = struct.Struct("@qqHHI")
+DEBOUNCE_SECONDS = 5
+
+
+def dev_name(entry):
+    try:
+        with open("/sys/class/input/%s/device/name" % entry) as fh:
+            return fh.read().strip()
+    except OSError:
+        return "?"
+
+
+def main():
+    fds = {}
+    for entry in sorted(os.listdir("/dev/input")):
+        if not entry.startswith("event"):
+            continue
+        path = os.path.join("/dev/input", entry)
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            continue
+        fds[fd] = (path, dev_name(entry))
+    if not fds:
+        print("rescue-button: no input devices readable", flush=True)
+        return 1
+    print("rescue-button: watching %d input devices - the "
+          "next-song key is the rescue button now"
+          % len(fds), flush=True)
+    last_run = 0.0
+    while True:
+        ready, _, _ = select.select(list(fds), [], [], 1.0)
+        for fd in ready:
+            try:
+                data = os.read(fd, EVENT.size * 64)
+            except OSError:
+                continue
+            path, name = fds[fd]
+            for o in range(0, len(data) - EVENT.size + 1,
+                           EVENT.size):
+                _s, _u, etype, code, value = EVENT.unpack(
+                    data[o:o + EVENT.size])
+                if (etype == EV_KEY and code == KEY_NEXTSONG
+                        and value == 1
+                        and time.time() - last_run > DEBOUNCE_SECONDS):
+                    last_run = time.time()
+                    print("rescue-button: next-song pressed on %s "
+                          "(%s) - running the desktop rescue"
+                          % (path, name), flush=True)
+                    try:
+                        subprocess.Popen(
+                            [RESCUE], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+                    except OSError as exc:
+                        print("rescue-button: cannot run %s: %s"
+                              % (RESCUE, exc), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+BUTTONPYEOF
+  chmod +x /usr/local/lib/trinity-rescue-button.py
+  cat > /etc/systemd/system/trinity-rescue-button.service <<'BUTTONSVCEOF'
+[Unit]
+Description=Trinity rescue button - the next-song key runs the desktop rescue
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/trinity-rescue-button.py
+Restart=always
+RestartSec=2
+# KillMode=process on purpose: the rescue script relaunches session
+# programs (xfce4-panel and friends) from inside this service's
+# process tree. Stopping or restarting the listener must never take
+# the desktop down with it - only the listener process itself dies.
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target
+BUTTONSVCEOF
+  systemctl daemon-reload
+  systemctl enable trinity-rescue-button.service >/dev/null 2>&1 || true
+  systemctl restart trinity-rescue-button.service || true
+  sleep 2
+  systemctl is-active --quiet trinity-rescue-button.service
+}
+
 run_layer tuning   layer_tuning
 run_layer base     layer_base
 run_layer models   layer_models
@@ -2495,11 +2708,12 @@ run_layer radio    layer_radio
 run_layer remote   layer_remote
 run_layer branding layer_branding
 run_layer portal   layer_portal
+run_layer rescue   layer_rescue
 
 # ============================================================
 #  FLOW CONTROL - is every step stamped?
 # ============================================================
-ALL_LAYERS="tuning base models security sdr maker dev media ai control imagegen rf radio remote branding"
+ALL_LAYERS="tuning base models security sdr maker dev media ai control imagegen rf radio remote branding rescue"
 MISSING=""
 for l in $ALL_LAYERS; do [ -f "$STATE/$l.done" ] || MISSING="$MISSING $l"; done
 

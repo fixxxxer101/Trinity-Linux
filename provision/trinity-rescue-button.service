@@ -1,0 +1,17 @@
+[Unit]
+Description=Trinity rescue button - the next-song key runs the desktop rescue
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/trinity-rescue-button.py
+Restart=always
+RestartSec=2
+# KillMode=process on purpose: the rescue script relaunches session
+# programs (xfce4-panel and friends) from inside this service's
+# process tree. Stopping or restarting the listener must never take
+# the desktop down with it - only the listener process itself dies.
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

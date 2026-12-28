@@ -1,5 +1,24 @@
 # Trinity Linux - Changelog
 
+## v1.6.0 - 2026-12-27
+
+- **Desktop rescue button (new `rescue` provision layer).**
+  Pressing the next-song key (KEY_NEXTSONG, beside the
+  airplane key on this laptop's F-row) runs the desktop
+  rescue: stuck glycin thumbnail loaders are killed,
+  xfce4-panel is restarted (or relaunched if it died),
+  xfdesktop is reloaded, and xfwm4 is relaunched if dead.
+  A root service (trinity-rescue-button.service) watches
+  every input device passively - no grab, nothing swallowed.
+  The airplane key itself was the first choice, but three
+  captures (input layer, rfkill, kernel log) proved the
+  bare press never reaches Linux on this machine - the
+  firmware keeps it, and Fn+airplane is plain F12 - so the
+  trigger is its neighbor. Born from the 2026-12-27 freeze
+  (dead taskbar + a glycin loader pegged at 99%); verified
+  live the night it shipped: one press, taskbar back in
+  about a second, 11 stuck loaders cleared.
+
 ## v1.5.2 - 2026-12-27
 
 - **Listener count now covers both station mounts.** The
