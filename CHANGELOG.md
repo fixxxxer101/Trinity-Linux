@@ -1,5 +1,30 @@
 # Trinity Linux - Changelog
 
+## v1.5.2 - 2026-12-27
+
+- **Listener count now covers both station mounts.** The
+  now-playing harvester published only the Vorbis mount's
+  listener count, so anyone listening on the MP3 mount -
+  the Roku TV app - never counted. The published count is
+  now the sum across /stream and /stream.mp3 (same
+  broadcast, two encodings). Verified live with test
+  listeners: MP3-only = 1, both mounts = 2, none = 0.
+
+## v1.5.1 - 2026-12-27
+
+- **AI Chat (Open WebUI) sees its models again.** The
+  container could not reach Ollama: it ran on the bridge
+  network pointing at host.docker.internal, a name the
+  Dec 26 hand-recreate never mapped (no --add-host), and
+  Ollama listens on 127.0.0.1 only, so even a resolved
+  bridge gateway would have been refused. The container
+  now runs on the host network with host.docker.internal
+  mapped to 127.0.0.1 and PORT=3000 (provision.sh carries
+  the same spec that was fixed live on the box). Verified
+  live: container healthy, :3000 answering, all four
+  Ollama models (qwen2.5vl:7b, qwen2.5-coder:7b,
+  qwen3:4b, nomic-embed-text) visible to the chat.
+
 ## v1.5.0 - 2026-12-26
 
 - The player page shows the track's **waveform**: a

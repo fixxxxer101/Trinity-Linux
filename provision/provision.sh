@@ -729,13 +729,26 @@ def library_signature():
 
 
 def current_source():
+    """(metadata source, total listeners). The station broadcasts
+    on two mounts carrying the same audio - /stream (Vorbis) and
+    /stream.mp3 (for the Roku TV) - so a listener on either mount
+    is a station listener and the published count is the sum.
+    Metadata comes from the Vorbis mount when it is present."""
     with urllib.request.urlopen(STATUS_URL, timeout=4) as r:
         data = json.load(r)
     src = data.get("icestats", {}).get("source")
-    if isinstance(src, list):
-        src = next((s for s in src
-                    if "/stream" in (s.get("listenurl") or "")), None)
-    return src
+    if src is None:
+        return None, 0
+    if not isinstance(src, list):
+        src = [src]
+    station = [s for s in src
+               if "/stream" in (s.get("listenurl") or "")]
+    total = sum(int(s.get("listeners") or 0) for s in station)
+    chosen = next(
+        (s for s in station
+         if (s.get("listenurl") or "").rstrip("/").endswith("/stream")),
+        station[0] if station else None)
+    return chosen, total
 
 
 def peaks_state(entry):
@@ -804,7 +817,7 @@ def main():
                 signature = library_signature()
                 print(f"now-playing: re-indexed {len(index)} titles",
                       flush=True)
-            src = current_source()
+            src, total_listeners = current_source()
             now = int(time.time())
             if src:
                 title = src.get("title") or ""
@@ -832,7 +845,7 @@ def main():
                     "duration": 0, "has_art": False,
                     "found": False,
                     "started": cur_started,
-                    "listeners": src.get("listeners", 0),
+                    "listeners": total_listeners,
                     "updated": now,
                 }
                 if cur_entry:
@@ -1611,8 +1624,16 @@ PDEOF
       WEBUI_VOL="-v open-webui:/app/backend/data"
     fi
     docker rm -f open-webui >/dev/null 2>&1
-    docker run -d --name open-webui --restart unless-stopped -p 3000:8080 \
-      --add-host=host.docker.internal:host-gateway \
+    # Host networking is REQUIRED here (v1.5.1): Ollama listens on
+    # 127.0.0.1 only, so from a bridge container the host-gateway
+    # address is refused - and the Dec 26 hand-recreate of this
+    # container also lost the --add-host mapping entirely, so the
+    # name did not even resolve and the AI Chat saw no models.
+    # On the host network the name maps to 127.0.0.1, Ollama's
+    # loopback answers, and WebUI binds PORT directly on the host.
+    docker run -d --name open-webui --restart unless-stopped --network host \
+      --add-host=host.docker.internal:127.0.0.1 \
+      -e PORT=3000 \
       -e OLLAMA_BASE_URL=http://host.docker.internal:11434 \
       $WEBUI_VOL ghcr.io/open-webui/open-webui:main \
       || warn "open-webui container failed"

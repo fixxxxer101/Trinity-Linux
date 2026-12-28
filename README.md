@@ -1,7 +1,7 @@
 # Trinity Linux
 
 <!-- README-STATUS -->
-README status: current as of Trinity Linux v1.5.0
+README status: current as of Trinity Linux v1.5.2
 
 **Trinity Linux** is a layer that turns a stock Kali Linux install into a
 single-purpose machine: security tooling, SDR radio, an Arduino / Raspberry Pi
