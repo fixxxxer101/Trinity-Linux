@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""trinity-rescue-button.py - the next-song key is the desktop
-rescue button.
+"""trinity-rescue-button.py - the F-row media keys, repurposed.
 
 Watches every input device (passively - no grab, nothing is
-swallowed or passed through) for a press of KEY_NEXTSONG (163),
-the media key beside the airplane key on this laptop's F-row:
+swallowed) for three media keys beside the airplane key:
 
-  KEY_NEXTSONG press -> run /usr/local/bin/trinity-desktop-rescue.sh
+  KEY_NEXTSONG     (163) -> the desktop rescue
+                            (/usr/local/bin/trinity-desktop-rescue.sh)
+  KEY_PLAYPAUSE    (164) -> open the Ghost Righter Radio
+                            listen page, like the desktop link
+  KEY_PREVIOUSSONG (165) -> open Mixxx, like the desktop link
+                            (both via trinity-session-open.sh)
 
 Why not the airplane key itself: three captures (input layer,
 rfkill, kernel log) proved the bare airplane press never
 reaches Linux on this machine - the firmware keeps it - and
-Fn+airplane is just F12. The next-song key is a real, visible
-key whose own side effect (a "next track" nudge to whatever
-player has focus) is harmless.
+Fn+airplane is just F12.
 
 Why no grab: a passive evdev watcher sees every press in
-parallel with the desktop, so nothing can beat it to the key,
-and a watcher bug can never eat the keyboard - the worst case
-is it stops noticing presses.
+parallel with the desktop, so nothing can beat it to a key,
+and a watcher bug can never eat the keyboard - the worst
+case is it stops noticing presses. Each key keeps its own
+normal side effect too (a harmless "next track" nudge, etc.).
 
 Runs as root under systemd (trinity-rescue-button.service).
 Stdlib only - this box has no python3-evdev.
@@ -30,11 +32,18 @@ import subprocess
 import sys
 import time
 
-RESCUE = "/usr/local/bin/trinity-desktop-rescue.sh"
-KEY_NEXTSONG = 163
 EV_KEY = 0x01
 EVENT = struct.Struct("@qqHHI")
-DEBOUNCE_SECONDS = 5
+
+# code -> (argv, debounce seconds, label)
+ACTIONS = {
+    163: (["/usr/local/bin/trinity-desktop-rescue.sh"], 5,
+          "next-song - desktop rescue"),
+    164: (["/usr/local/bin/trinity-session-open.sh", "radio"], 2,
+          "play - radio listen page"),
+    165: (["/usr/local/bin/trinity-session-open.sh", "mixxx"], 2,
+          "previous-song - Mixxx"),
+}
 
 
 def dev_name(entry):
@@ -59,10 +68,10 @@ def main():
     if not fds:
         print("rescue-button: no input devices readable", flush=True)
         return 1
-    print("rescue-button: watching %d input devices - the "
-          "next-song key is the rescue button now"
-          % len(fds), flush=True)
-    last_run = 0.0
+    print("rescue-button: watching %d input devices - "
+          "next-song = desktop rescue, play = radio page, "
+          "previous-song = Mixxx" % len(fds), flush=True)
+    last_run = {}
     while True:
         ready, _, _ = select.select(list(fds), [], [], 1.0)
         for fd in ready:
@@ -75,20 +84,24 @@ def main():
                            EVENT.size):
                 _s, _u, etype, code, value = EVENT.unpack(
                     data[o:o + EVENT.size])
-                if (etype == EV_KEY and code == KEY_NEXTSONG
-                        and value == 1
-                        and time.time() - last_run > DEBOUNCE_SECONDS):
-                    last_run = time.time()
-                    print("rescue-button: next-song pressed on %s "
-                          "(%s) - running the desktop rescue"
-                          % (path, name), flush=True)
-                    try:
-                        subprocess.Popen(
-                            [RESCUE], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-                    except OSError as exc:
-                        print("rescue-button: cannot run %s: %s"
-                              % (RESCUE, exc), flush=True)
+                if etype != EV_KEY or value != 1:
+                    continue
+                action = ACTIONS.get(code)
+                if action is None:
+                    continue
+                argv, debounce, label = action
+                now = time.time()
+                if now - last_run.get(code, 0.0) < debounce:
+                    continue
+                last_run[code] = now
+                print("rescue-button: %s pressed on %s (%s)"
+                      % (label, path, name), flush=True)
+                try:
+                    subprocess.Popen(argv, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                except OSError as exc:
+                    print("rescue-button: cannot run %s: %s"
+                          % (argv[0], exc), flush=True)
     return 0
 
 

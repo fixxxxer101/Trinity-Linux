@@ -1,5 +1,20 @@
 # Trinity Linux - Changelog
 
+## v1.7.0 - 2026-12-27
+
+- **The media keys beside the rescue button got jobs too.**
+  The rescue-button service now maps all three F-row media
+  keys: play (KEY_PLAYPAUSE) opens the Ghost Righter Radio
+  listen page with exactly the desktop link's command
+  (xdg-open http://localhost:8000/listen.html), and
+  previous-song (KEY_PREVIOUSSONG) opens Mixxx with its
+  desktop link's command (flatpak run org.mixxx.Mixxx) -
+  or raises Mixxx's window if it is already running, never
+  a second copy. New helper: trinity-session-open.sh, which
+  drops from root into the live session with the session's
+  own environment, the same pattern the rescue uses. Clint
+  asked for both the same night the rescue button shipped.
+
 ## v1.6.0 - 2026-12-27
 
 - **Desktop rescue button (new `rescue` provision layer).**

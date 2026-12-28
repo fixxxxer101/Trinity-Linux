@@ -2488,6 +2488,9 @@ plant_nowplaying
 # airplane key itself is firmware-swallowed on this machine
 # and never reaches Linux - three captures proved it,
 # 2026-12-27 - which is why the trigger is its neighbor.)
+# The same service also maps the play key to the Ghost
+# Righter Radio listen page and previous-song to Mixxx
+# (trinity-session-open.sh, the desktop links' commands).
 layer_rescue() {
   cat > /usr/local/bin/trinity-desktop-rescue.sh <<'RESCUESHEOF'
 #!/bin/bash
@@ -2569,26 +2572,28 @@ RESCUESHEOF
   mkdir -p /usr/local/lib
   cat > /usr/local/lib/trinity-rescue-button.py <<'BUTTONPYEOF'
 #!/usr/bin/env python3
-"""trinity-rescue-button.py - the next-song key is the desktop
-rescue button.
+"""trinity-rescue-button.py - the F-row media keys, repurposed.
 
 Watches every input device (passively - no grab, nothing is
-swallowed or passed through) for a press of KEY_NEXTSONG (163),
-the media key beside the airplane key on this laptop's F-row:
+swallowed) for three media keys beside the airplane key:
 
-  KEY_NEXTSONG press -> run /usr/local/bin/trinity-desktop-rescue.sh
+  KEY_NEXTSONG     (163) -> the desktop rescue
+                            (/usr/local/bin/trinity-desktop-rescue.sh)
+  KEY_PLAYPAUSE    (164) -> open the Ghost Righter Radio
+                            listen page, like the desktop link
+  KEY_PREVIOUSSONG (165) -> open Mixxx, like the desktop link
+                            (both via trinity-session-open.sh)
 
 Why not the airplane key itself: three captures (input layer,
 rfkill, kernel log) proved the bare airplane press never
 reaches Linux on this machine - the firmware keeps it - and
-Fn+airplane is just F12. The next-song key is a real, visible
-key whose own side effect (a "next track" nudge to whatever
-player has focus) is harmless.
+Fn+airplane is just F12.
 
 Why no grab: a passive evdev watcher sees every press in
-parallel with the desktop, so nothing can beat it to the key,
-and a watcher bug can never eat the keyboard - the worst case
-is it stops noticing presses.
+parallel with the desktop, so nothing can beat it to a key,
+and a watcher bug can never eat the keyboard - the worst
+case is it stops noticing presses. Each key keeps its own
+normal side effect too (a harmless "next track" nudge, etc.).
 
 Runs as root under systemd (trinity-rescue-button.service).
 Stdlib only - this box has no python3-evdev.
@@ -2600,11 +2605,18 @@ import subprocess
 import sys
 import time
 
-RESCUE = "/usr/local/bin/trinity-desktop-rescue.sh"
-KEY_NEXTSONG = 163
 EV_KEY = 0x01
 EVENT = struct.Struct("@qqHHI")
-DEBOUNCE_SECONDS = 5
+
+# code -> (argv, debounce seconds, label)
+ACTIONS = {
+    163: (["/usr/local/bin/trinity-desktop-rescue.sh"], 5,
+          "next-song - desktop rescue"),
+    164: (["/usr/local/bin/trinity-session-open.sh", "radio"], 2,
+          "play - radio listen page"),
+    165: (["/usr/local/bin/trinity-session-open.sh", "mixxx"], 2,
+          "previous-song - Mixxx"),
+}
 
 
 def dev_name(entry):
@@ -2629,10 +2641,10 @@ def main():
     if not fds:
         print("rescue-button: no input devices readable", flush=True)
         return 1
-    print("rescue-button: watching %d input devices - the "
-          "next-song key is the rescue button now"
-          % len(fds), flush=True)
-    last_run = 0.0
+    print("rescue-button: watching %d input devices - "
+          "next-song = desktop rescue, play = radio page, "
+          "previous-song = Mixxx" % len(fds), flush=True)
+    last_run = {}
     while True:
         ready, _, _ = select.select(list(fds), [], [], 1.0)
         for fd in ready:
@@ -2645,20 +2657,24 @@ def main():
                            EVENT.size):
                 _s, _u, etype, code, value = EVENT.unpack(
                     data[o:o + EVENT.size])
-                if (etype == EV_KEY and code == KEY_NEXTSONG
-                        and value == 1
-                        and time.time() - last_run > DEBOUNCE_SECONDS):
-                    last_run = time.time()
-                    print("rescue-button: next-song pressed on %s "
-                          "(%s) - running the desktop rescue"
-                          % (path, name), flush=True)
-                    try:
-                        subprocess.Popen(
-                            [RESCUE], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-                    except OSError as exc:
-                        print("rescue-button: cannot run %s: %s"
-                              % (RESCUE, exc), flush=True)
+                if etype != EV_KEY or value != 1:
+                    continue
+                action = ACTIONS.get(code)
+                if action is None:
+                    continue
+                argv, debounce, label = action
+                now = time.time()
+                if now - last_run.get(code, 0.0) < debounce:
+                    continue
+                last_run[code] = now
+                print("rescue-button: %s pressed on %s (%s)"
+                      % (label, path, name), flush=True)
+                try:
+                    subprocess.Popen(argv, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                except OSError as exc:
+                    print("rescue-button: cannot run %s: %s"
+                          % (argv[0], exc), flush=True)
     return 0
 
 
@@ -2668,7 +2684,7 @@ BUTTONPYEOF
   chmod +x /usr/local/lib/trinity-rescue-button.py
   cat > /etc/systemd/system/trinity-rescue-button.service <<'BUTTONSVCEOF'
 [Unit]
-Description=Trinity rescue button - the next-song key runs the desktop rescue
+Description=Trinity media keys - next-song runs the desktop rescue, play opens the radio page, previous-song opens Mixxx
 After=multi-user.target
 
 [Service]
@@ -2685,6 +2701,73 @@ KillMode=process
 [Install]
 WantedBy=multi-user.target
 BUTTONSVCEOF
+  cat > /usr/local/bin/trinity-session-open.sh <<'BUTTONOPENEOF'
+#!/bin/bash
+# trinity-session-open.sh - open a desktop page or app from a
+# media key, inside the user's live session.
+#
+# Called by the rescue-button service (root) when a media key
+# is pressed:
+#   trinity-session-open.sh radio  -> the Ghost Righter Radio
+#       listen page, with exactly the desktop link's command
+#       (xdg-open http://localhost:8000/listen.html)
+#   trinity-session-open.sh mixxx  -> Mixxx, with the desktop
+#       link's command (flatpak run org.mixxx.Mixxx); if it is
+#       already running, raise its window instead of starting
+#       a second copy.
+#
+# Both targets are session programs, so the root half finds
+# the session and re-runs this script as the session user
+# with the session's own environment - the same pattern the
+# desktop rescue uses. Runs are logged to
+# /tmp/trinity-session-open.log.
+LOG="/tmp/trinity-session-open.log"
+TARGET="${1:-}"
+SESSION_USER="gh0st"
+SELF="/usr/local/bin/trinity-session-open.sh"
+
+log() { echo "$(date '+%F %T') open: $*" >> "$LOG"; }
+
+if [ "$(id -u)" = "0" ]; then
+  pid="$(pgrep -u "$SESSION_USER" -x xfce4-session | head -1)"
+  if [ -z "$pid" ]; then
+    log "no desktop session - nothing to open into"
+    exit 0
+  fi
+  envs=""
+  for var in DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR; do
+    val="$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep "^$var=" | head -1 | cut -d= -f2-)"
+    [ -n "$val" ] && envs="$envs $var=$val"
+  done
+  runuser -u "$SESSION_USER" -- env $envs /bin/bash "$SELF" "do-$TARGET"
+  exit 0
+fi
+
+case "$TARGET" in
+  do-radio)
+    setsid -f xdg-open http://localhost:8000/listen.html >/dev/null 2>&1
+    log "radio listen page opened"
+    ;;
+  do-mixxx)
+    if pgrep -f "org.mixxx.Mixxx" >/dev/null 2>&1; then
+      wid="$(xdotool search --name 'Mixxx' 2>/dev/null | head -1)"
+      if [ -n "$wid" ]; then
+        xdotool windowactivate "$wid" 2>/dev/null
+        log "mixxx already running - window raised"
+      else
+        log "mixxx already running - no window found to raise"
+      fi
+    else
+      setsid -f flatpak run org.mixxx.Mixxx >/dev/null 2>&1
+      log "mixxx launched"
+    fi
+    ;;
+  *)
+    log "unknown target: $TARGET"
+    ;;
+esac
+BUTTONOPENEOF
+  chmod +x /usr/local/bin/trinity-session-open.sh
   systemctl daemon-reload
   systemctl enable trinity-rescue-button.service >/dev/null 2>&1 || true
   systemctl restart trinity-rescue-button.service || true

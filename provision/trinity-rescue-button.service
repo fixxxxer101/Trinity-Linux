@@ -1,5 +1,5 @@
 [Unit]
-Description=Trinity rescue button - the next-song key runs the desktop rescue
+Description=Trinity media keys - next-song runs the desktop rescue, play opens the radio page, previous-song opens Mixxx
 After=multi-user.target
 
 [Service]
