@@ -1,5 +1,25 @@
 # Trinity Linux - Changelog
 
+## v1.7.1 - 2026-12-28
+
+- **The provisioner now proves SDR++ and butt before it
+  stamps their layers.** The overnight audit found both apps
+  missing behind DONE stamps. SDR++: the sdr layer grabbed
+  the first Debian .deb in the release (bookworm) - its dep
+  names don't exist on this sid-lineage system, so nothing
+  installed and `apt-get -f` quietly removed the pieces; the
+  layer's check never included sdrpp. The layer now prefers
+  the sid build, then trixie, then any Debian amd64 build,
+  installs through apt in one step, and `sdrpp` is in the
+  layer's verification list. butt: the radio layer fetched
+  it from the project's GitHub releases, which do not exist
+  (the repo has no releases at all), warned, and moved on.
+  Kali carries butt in its own repo now, so the layer
+  installs it with aptins like everything else, and the
+  radio layer's final check covers butt alongside icecast2
+  and liquidsoap. A missing app now fails its layer - no
+  stamp - instead of passing silently.
+
 ## v1.7.0 - 2026-12-27
 
 - **The media keys beside the rescue button got jobs too.**

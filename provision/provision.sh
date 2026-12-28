@@ -1092,12 +1092,30 @@ layer_sdr() {
   aptins rtl-sdr hackrf gnuradio gnuradio-dev gqrx-sdr soapysdr-tools librtlsdr-dev \
          libhackrf-dev osmo-sdr gr-osmosdr multimon-ng direwolf
   printf 'blacklist dvb_usb_rtl28xxu\nblacklist rtl2832\nblacklist rtl2830\n' > /etc/modprobe.d/blacklist-rtlsdr.conf
-  SDRPP_URL=$(curl -fsSL https://api.github.com/repos/AlexandreRouma/SDRPlusPlus/releases/latest 2>/dev/null | grep -o '"browser_download_url": *"[^"]*debian[^"]*amd64.deb"' | head -1 | cut -d'"' -f4)
+  # SDR++ ships one .deb per distro and the names matter: the
+  # bookworm build's dep names don't exist on this sid-lineage
+  # box, so the old first-match grab installed nothing and
+  # apt-get -f quietly removed the pieces (audit, 2026-12-28).
+  # Prefer sid, then trixie, then any Debian amd64 build - and
+  # the check below now includes sdrpp, so a miss fails the
+  # layer instead of stamping over it.
+  SDRPP_REL=$(curl -fsSL https://api.github.com/repos/AlexandreRouma/SDRPlusPlus/releases/latest 2>/dev/null)
+  SDRPP_URL=""
+  for dist in sid trixie bookworm; do
+    SDRPP_URL=$(echo "$SDRPP_REL" | grep -o "\"browser_download_url\": *\"[^\"]*debian_${dist}_amd64.deb\"" | head -1 | cut -d'"' -f4)
+    [ -n "$SDRPP_URL" ] && break
+  done
+  if [ -z "$SDRPP_URL" ]; then
+    SDRPP_URL=$(echo "$SDRPP_REL" | grep -o '"browser_download_url": *"[^"]*debian[^"]*amd64.deb"' | head -1 | cut -d'"' -f4)
+  fi
   if [ -n "$SDRPP_URL" ]; then
-    curl -fsSL -o /tmp/sdrpp.deb "$SDRPP_URL" && { dpkg -i /tmp/sdrpp.deb 2>/dev/null || apt-get install -f -y; }
+    curl -fsSL -o /tmp/sdrpp.deb "$SDRPP_URL" && apt-get install -y /tmp/sdrpp.deb \
+      || warn "SDR++ package did not install"
+  else
+    warn "SDR++ release not found"
   fi
   usermod -aG plugdev "$USER_NAME" 2>/dev/null
-  check rtl_sdr gqrx hackrf_info
+  check rtl_sdr gqrx hackrf_info sdrpp
 }
 
 # ---------- Layer: maker bench (Arduino / Raspberry Pi) ----------
@@ -1968,18 +1986,13 @@ XEOF
     || warn "icecast2 is installed but not answering on :8000"
   # BUTT (broadcast using this tool) - the classic live-broadcast
   # interface: big start/stop button, VU meters, records while it
-  # streams. Best-effort from its GitHub releases; Mixxx (above) is
-  # the always-installed DJ + broadcast interface.
-  BUTT_REL=$(curl -fsSL "https://api.github.com/repos/danielnoethen/butt/releases/latest" 2>/dev/null)
-  BUTT_DEB=$(echo "$BUTT_REL" | grep -o '"browser_download_url": *"[^"]*\.deb"' | head -1 | cut -d'"' -f4)
-  if [ -n "$BUTT_DEB" ]; then
-    if curl -fsSL -o /tmp/butt.deb "$BUTT_DEB"; then
-      dpkg -i /tmp/butt.deb >/dev/null 2>&1 || apt-get install -y -f >/dev/null 2>&1 \
-        || warn "BUTT package did not install"
-    fi
-  else
-    warn "BUTT release not found (Mixxx still broadcasts)"
-  fi
+  # streams. It used to be fetched from the project's GitHub
+  # releases - which do not exist (the repo has no releases at
+  # all; the API 404s), so the old block warned and moved on
+  # and butt was silently never installed (audit, 2026-12-28).
+  # Kali carries butt in its own repo now; install it like
+  # everything else, and the layer's final check proves it.
+  aptins butt
   # AutoDJ (Liquidsoap): plays the music folder on shuffle with
   # crossfades whenever nobody is live. It sources the /autodj
   # mount; /stream falls back to it, and fallback-override pulls
@@ -2263,7 +2276,7 @@ Categories=Audio;Player;
 DEOF
   chmod +x "$USER_HOME/Desktop/Ghost Righter Radio.desktop"
   chown "$USER_NAME":"$USER_NAME" "$USER_HOME/Desktop/Ghost Righter Radio.desktop"
-  check icecast2 liquidsoap || return 1
+  check icecast2 liquidsoap butt || return 1
   command -v mixxx >/dev/null 2>&1 || flatpak info org.mixxx.Mixxx >/dev/null 2>&1
 }
 
